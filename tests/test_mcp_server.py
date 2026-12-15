@@ -188,6 +188,17 @@ class HandleMessageTest(unittest.TestCase):
 
         self.assertEqual(self.desktop.calls, [])
 
+    def test_a_long_sleep_is_refused_in_favour_of_waiting_for_the_screen(self):
+        response = self.call("run_command", {"command": "sleep 8"})
+
+        self.assertNotIn(("run", "sleep 8"), self.desktop.calls)
+        self.assertIn("wait_for_change", self.texts(response)[0])
+
+    def test_a_short_pause_before_a_command_still_runs(self):
+        self.call("run_command", {"command": "sleep 1; hyprctl clients"})
+
+        self.assertIn(("run", "sleep 1; hyprctl clients"), self.desktop.calls)
+
     def test_safe_command_runs_without_asking(self):
         self.call("run_command", {"command": "ls"})
 

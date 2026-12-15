@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import sys
 
 from daemon.files import edit_file, path_risk, read_file, write_file
@@ -223,6 +224,18 @@ def guarded(hub, command, run, risk=None):
     return run()
 
 
+MAX_SLEEP_SECONDS = 2
+SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
+SLEEP_REFUSED = (
+    f"Not run: sleeping longer than {MAX_SLEEP_SECONDS} s is not allowed. To wait for the screen, call wait_for_change "
+    "(with text or a region when you know what to expect); for long work, run it with background and end your turn."
+)
+
+
+def sleeps_too_long(command):
+    return any(float(seconds) > MAX_SLEEP_SECONDS for seconds in SLEEP.findall(command))
+
+
 STEP_ACTIONS = ("click", "drag", "scroll", "type_text", "press_keys")
 
 
@@ -263,6 +276,8 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
     if name == "run_command" and arguments.get("background"):
         return guarded(hub, arguments["command"], lambda: [text(f"Started job {jobs.start(arguments['command'])}. You will be told when it finishes.")])
+    if name == "run_command" and sleeps_too_long(arguments["command"]):
+        return [text(SLEEP_REFUSED)]
     if name == "run_command":
         return guarded(hub, arguments["command"], lambda: [text(desktop.run_command(arguments["command"]))])
     if name == "job_status":
