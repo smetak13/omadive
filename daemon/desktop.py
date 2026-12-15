@@ -45,8 +45,8 @@ KEY_ALIASES = {
     "insert": "Insert",
 }
 
-FIRST_LOOK_SECONDS = 0.25
-SETTLE_POLL_SECONDS = 0.2
+FIRST_LOOK_SECONDS = 0.15
+SETTLE_POLL_SECONDS = 0.1
 SETTLE_LIMIT_SECONDS = 1.5
 
 
@@ -260,15 +260,17 @@ class Desktop:
 
     def settled_screenshot(self):
         time.sleep(FIRST_LOOK_SECONDS)
+        target, origin = self._capture_args(None)
+        ignore = self._orb_ignore_box(origin)
         deadline = time.monotonic() + SETTLE_LIMIT_SECONDS
-        frame, image = self.screenshot()
+        previous = self._grab(target, COMPARE_SCALE, "ppm")
         while time.monotonic() < deadline:
             time.sleep(SETTLE_POLL_SECONDS)
-            frame, latest = self.screenshot()
-            if latest == image:
+            latest = self._grab(target, COMPARE_SCALE, "ppm")
+            if change_ratio(previous, latest, ignore) <= CHANGE_THRESHOLD:
                 break
-            image = latest
-        return frame, image
+            previous = latest
+        return self.screenshot()
 
     def _global_point(self, x, y):
         if self.frame is None:

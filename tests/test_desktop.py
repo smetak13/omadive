@@ -1,3 +1,4 @@
+import itertools
 import tempfile
 import time
 import unittest
@@ -193,6 +194,27 @@ class RunCommandTest(unittest.TestCase):
 
         self.assertLess(time.monotonic() - started, 2)
         self.assertIn("hi", output)
+
+
+def ppm(width, height, pixels):
+    return f"P6\n{width} {height}\n255\n".encode() + bytes(pixels)
+
+
+class SettledScreenshotTest(unittest.TestCase):
+    def test_the_spinning_orb_does_not_keep_the_screen_from_settling(self):
+        desktop = Desktop(pointer=None)
+        frames = itertools.count()
+        orb_pixels = itertools.count()
+        desktop.screenshot = lambda: (None, f"jpeg {next(frames)}".encode())
+        desktop._capture_args = lambda region: (["-o", "eDP-2"], (0, 0))
+        desktop._orb_ignore_box = lambda origin: (0, 0, 1, 1)
+        desktop._grab = lambda target, scale, kind: ppm(2, 1, [next(orb_pixels) % 256] * 3 + [0, 0, 0])
+        started = time.monotonic()
+
+        with mock.patch("daemon.desktop.time.sleep"):
+            desktop.settled_screenshot()
+
+        self.assertLess(time.monotonic() - started, 0.5)
 
 
 class RegionTest(unittest.TestCase):
