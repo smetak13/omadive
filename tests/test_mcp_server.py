@@ -42,6 +42,15 @@ class FakeDesktop:
         self.calls.append(("keyframes", source, start, end))
         return [b"grid-1", b"grid-2"]
 
+    def move_window(self, address, workspace, monitor=None):
+        self.calls.append(("move_window", address, workspace, monitor))
+
+    def show_workspace(self, workspace, monitor=None):
+        self.calls.append(("show_workspace", workspace, monitor))
+
+    def close_window(self, address):
+        self.calls.append(("close_window", address))
+
 
 class FakeJobs:
     def __init__(self):
@@ -117,6 +126,23 @@ class HandleMessageTest(unittest.TestCase):
         content = response["result"]["content"]
         self.assertEqual(content[-1]["type"], "image")
         self.assertEqual(content[-1]["mimeType"], "image/jpeg")
+
+    def test_move_window_targets_a_workspace_on_a_monitor(self):
+        response = self.call("move_window", {"address": "0xabc", "workspace": 1, "monitor": "HDMI-A-1"})
+
+        self.assertEqual(self.desktop.calls, [("move_window", "0xabc", 1, "HDMI-A-1")])
+        self.assertEqual(response["result"]["content"][-1]["type"], "image")
+
+    def test_close_window_closes_by_address(self):
+        response = self.call("close_window", {"address": "0xabc"})
+
+        self.assertEqual(self.desktop.calls, [("close_window", "0xabc")])
+        self.assertEqual(response["result"]["content"][-1]["type"], "image")
+
+    def test_show_workspace_defaults_to_the_focused_monitor(self):
+        self.call("show_workspace", {"workspace": 3})
+
+        self.assertEqual(self.desktop.calls, [("show_workspace", 3, None)])
 
     def test_command_output_comes_back_as_text(self):
         response = self.call("run_command", {"command": "echo hello"})

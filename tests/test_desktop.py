@@ -1,7 +1,13 @@
+import tempfile
 import time
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from daemon.desktop import Desktop, Frame, focused_monitor, ignore_box, lua_string, ocr_languages, text_matches, wtype_args_for_keys
+from daemon.desktop import (
+    Desktop, Frame, close_window_expression, describe_windows, orb_monitor, focused_monitor, ignore_box, lua_string, move_window_expression, ocr_languages,
+    show_workspace_expression, text_matches, wtype_args_for_keys,
+)
 
 
 class WtypeArgsForKeysTest(unittest.TestCase):
@@ -82,6 +88,101 @@ class LuaStringTest(unittest.TestCase):
 
     def test_text_containing_closing_brackets_gets_a_higher_level(self):
         self.assertEqual(lua_string("echo ]] done"), "[=[echo ]] done]=]")
+
+
+MONITORS = [
+    {"id": 0, "name": "eDP-2", "description": "Samsung Display Corp. 0x4188", "focused": False},
+    {"id": 1, "name": "HDMI-A-1", "description": "Dell Inc. DELL U2422H D9V2G83", "focused": True},
+]
+
+
+def client(address, workspace_id, monitor_id, workspace_name=None):
+    return {
+        "address": address, "class": "brave-browser", "title": "Tab", "mapped": True, "focusHistoryID": 3, "monitor": monitor_id,
+        "workspace": {"id": workspace_id, "name": workspace_name or str(workspace_id)},
+    }
+
+
+class DescribeWindowsTest(unittest.TestCase):
+    def test_lists_monitors_with_their_descriptions(self):
+        result = describe_windows([], MONITORS, [])
+
+        self.assertEqual(result["monitors"], [
+            {"name": "eDP-2", "description": "Samsung Display Corp. 0x4188", "focused": False},
+            {"name": "HDMI-A-1", "description": "Dell Inc. DELL U2422H D9V2G83", "focused": True},
+        ])
+
+    def test_workspace_is_numbered_per_monitor(self):
+        result = describe_windows([client("0x1", 12, 1)], MONITORS, [{"id": 12, "name": "12", "monitor": "HDMI-A-1"}])
+
+        self.assertEqual(result["windows"][0]["monitor"], "HDMI-A-1")
+        self.assertEqual(result["windows"][0]["workspace"], "2")
+
+    def test_special_workspace_keeps_its_name(self):
+        result = describe_windows([client("0x1", -98, 1, "special:qconsole")], MONITORS, [])
+
+        self.assertEqual(result["windows"][0]["workspace"], "special:qconsole")
+
+
+    def test_monitor_comes_from_where_the_workspace_is(self):
+        workspaces = [{"id": 3, "name": "3", "monitor": "HDMI-A-1"}]
+
+        result = describe_windows([client("0x1", 3, 0)], MONITORS, workspaces)
+
+        self.assertEqual(result["windows"][0]["monitor"], "HDMI-A-1")
+
+
+class WorkspaceExpressionTest(unittest.TestCase):
+    def test_move_targets_the_number_on_the_named_monitor(self):
+        expression = move_window_expression("0xabc", 1, "HDMI-A-1")
+
+        self.assertEqual(
+            expression,
+            'hl.dsp.window.move({ workspace = tostring(o.workspaces.workspace_id(hl.get_monitor([[HDMI-A-1]]), 1)), '
+            'follow = false, window = "address:0xabc" })',
+        )
+
+    def test_move_without_a_monitor_uses_the_focused_one(self):
+        self.assertIn("o.workspaces.workspace_id(hl.get_active_monitor(), 3)", move_window_expression("0xabc", 3, None))
+
+    def test_move_rejects_a_number_outside_one_to_ten(self):
+        with self.assertRaises(ValueError):
+            move_window_expression("0xabc", 11, None)
+
+    def test_move_rejects_a_malformed_address(self):
+        with self.assertRaises(ValueError):
+            move_window_expression("abc", 1, None)
+
+    def test_close_targets_one_window_like_super_w(self):
+        self.assertEqual(close_window_expression("0xabc"), 'hl.dsp.window.close({ window = "address:0xabc" })')
+
+    def test_close_rejects_a_malformed_address(self):
+        with self.assertRaises(ValueError):
+            close_window_expression("0xabc }) os.execute(")
+
+    def test_show_uses_omarchys_per_monitor_focus(self):
+        self.assertEqual(show_workspace_expression(4, "eDP-2"), "o.workspaces.focus(4, [[eDP-2]])")
+        self.assertEqual(show_workspace_expression(4, None), "o.workspaces.focus(4)")
+
+
+class OrbMonitorTest(unittest.TestCase):
+    def test_reads_the_monitor_the_orb_is_on(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "orb.json"
+            path.write_text('{"monitor": "HDMI-A-1", "x": 1, "y": 2, "width": 3, "height": 4}')
+
+            self.assertEqual(orb_monitor(path), "HDMI-A-1")
+
+    def test_no_orb_means_no_monitor(self):
+        self.assertIsNone(orb_monitor(Path("/nonexistent/orb.json")))
+
+    def test_workspace_without_a_monitor_goes_to_the_orbs_monitor(self):
+        desktop = Desktop(pointer=None)
+
+        with mock.patch("daemon.desktop.orb_monitor", return_value="HDMI-A-1"), mock.patch("daemon.desktop.hyprctl_dispatch") as dispatch:
+            desktop.show_workspace(1)
+
+        dispatch.assert_called_once_with("o.workspaces.focus(1, [[HDMI-A-1]])")
 
 
 class RunCommandTest(unittest.TestCase):

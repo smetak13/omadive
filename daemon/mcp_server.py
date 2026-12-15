@@ -64,8 +64,23 @@ TOOLS = [
     },
     {
         "name": "list_windows",
-        "description": "List open windows with their address, class, title and workspace.",
+        "description": "List the monitors (name, make and model, focused) and the open windows with their address, class, title, monitor and workspace. Workspaces are numbered 1-10 on each monitor, as the user sees them in the bar.",
         "inputSchema": schema(),
+    },
+    {
+        "name": "move_window",
+        "description": "Move a window to workspace 1-10 of a monitor, numbered as the user sees it in the bar. monitor is a name from list_windows; leave it out for the monitor Omadive's orb is on. The view stays where it is. Returns a new screenshot.",
+        "inputSchema": schema({"address": {"type": "string"}, "workspace": {"type": "integer"}, "monitor": {"type": "string"}}, ["address", "workspace"]),
+    },
+    {
+        "name": "close_window",
+        "description": "Close a window by the address from list_windows, as Super + W would: the app may still ask to save. Returns a new screenshot.",
+        "inputSchema": schema({"address": {"type": "string"}}, ["address"]),
+    },
+    {
+        "name": "show_workspace",
+        "description": "Switch a monitor to its workspace 1-10, numbered as the user sees it in the bar. monitor is a name from list_windows; leave it out for the monitor Omadive's orb is on. Returns a new screenshot.",
+        "inputSchema": schema({"workspace": {"type": "integer"}, "monitor": {"type": "string"}}, ["workspace"]),
     },
     {
         "name": "focus_window",
@@ -250,6 +265,12 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         desktop.press_keys(arguments["keys"])
     elif name == "focus_window":
         desktop.focus_window(arguments["address"])
+    elif name == "move_window":
+        desktop.move_window(arguments["address"], arguments["workspace"], arguments.get("monitor"))
+    elif name == "close_window":
+        desktop.close_window(arguments["address"])
+    elif name == "show_workspace":
+        desktop.show_workspace(arguments["workspace"], arguments.get("monitor"))
     else:
         raise ValueError(f"unknown tool: {name}")
     return screenshot_content(desktop.settled_screenshot())

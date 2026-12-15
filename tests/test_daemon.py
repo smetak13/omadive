@@ -1,6 +1,7 @@
+import threading
 import unittest
 
-from daemon.omadive import higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import Daemon, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -42,3 +43,49 @@ class JobNoticeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeAgent:
+    def __init__(self):
+        self.calls = []
+
+    def stop(self):
+        self.calls.append(("stop",))
+
+    def send(self, text, image=None):
+        self.calls.append(("send", text))
+
+
+class FakeDesktop:
+    def screenshot(self):
+        return None, None
+
+
+def busy_daemon(request):
+    daemon = Daemon.__new__(Daemon)
+    daemon.lock = threading.Lock()
+    daemon.output_lock = threading.Lock()
+    daemon.busy = True
+    daemon.waiter = None
+    daemon.inbox = []
+    daemon.notices = []
+    daemon.request = request
+    daemon.last_said = ""
+    daemon.agent = FakeAgent()
+    daemon.desktop = FakeDesktop()
+    daemon.sent = []
+    daemon.send = daemon.sent.append
+    return daemon
+
+
+class InterruptTest(unittest.TestCase):
+    def test_speaking_while_working_interrupts_and_hands_over_the_new_words(self):
+        daemon = busy_daemon("open the browser")
+
+        daemon.on_utterance("open firefox instead")
+
+        self.assertEqual(daemon.agent.calls[0], ("stop",))
+        sent = daemon.agent.calls[1][1]
+        self.assertIn("open the browser", sent)
+        self.assertIn("open firefox instead", sent)
+        self.assertTrue(daemon.busy)

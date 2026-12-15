@@ -95,7 +95,8 @@ class CodexAgent:
                     self.thread_id = event["id"]
                     continue
                 finished = finished or event["type"] == "done"
-                self.emit(event)
+                if process is self.process:
+                    self.emit(event)
         code = process.wait()
         if not finished and process is self.process:
             if code != 0:

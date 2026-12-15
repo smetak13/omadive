@@ -146,10 +146,78 @@ def hyprctl_dispatch(expression):
         raise RuntimeError((result.stdout + result.stderr).strip())
 
 
+WORKSPACES_PER_MONITOR = 10
+
+
+def check_address(address):
+    if not re.fullmatch(r"0x[0-9a-fA-F]+", address):
+        raise ValueError(f"not a window address: {address}")
+
+
+def workspace_label(workspace):
+    if workspace.get("id", 0) <= 0:
+        return workspace.get("name", "")
+    return str((workspace["id"] - 1) % WORKSPACES_PER_MONITOR + 1)
+
+
+def describe_windows(clients, monitors, workspaces):
+    monitor_names = {monitor["id"]: monitor["name"] for monitor in monitors}
+    workspace_monitors = {workspace["name"]: workspace["monitor"] for workspace in workspaces}
+    windows = []
+    for client in clients:
+        if not client.get("mapped", True):
+            continue
+        windows.append({
+            "address": client["address"],
+            "class": client.get("class", ""),
+            "title": client.get("title", ""),
+            "monitor": workspace_monitors.get(client.get("workspace", {}).get("name"), monitor_names.get(client.get("monitor"), "")),
+            "workspace": workspace_label(client.get("workspace", {})),
+            "focused": client.get("focusHistoryID") == 0,
+        })
+    return {
+        "monitors": [{"name": m["name"], "description": m.get("description", ""), "focused": bool(m.get("focused"))} for m in monitors],
+        "windows": windows,
+    }
+
+
+def check_workspace_number(number):
+    if not 1 <= number <= WORKSPACES_PER_MONITOR:
+        raise ValueError(f"workspace must be 1-{WORKSPACES_PER_MONITOR}, got {number}")
+
+
+def move_window_expression(address, number, monitor):
+    check_address(address)
+    check_workspace_number(number)
+    target = f"hl.get_monitor({lua_string(monitor)})" if monitor else "hl.get_active_monitor()"
+    return (
+        f"hl.dsp.window.move({{ workspace = tostring(o.workspaces.workspace_id({target}, {number})), "
+        f'follow = false, window = "address:{address}" }})'
+    )
+
+
+def close_window_expression(address):
+    check_address(address)
+    return f'hl.dsp.window.close({{ window = "address:{address}" }})'
+
+
+def show_workspace_expression(number, monitor):
+    check_workspace_number(number)
+    return f"o.workspaces.focus({number}, {lua_string(monitor)})" if monitor else f"o.workspaces.focus({number})"
+
+
 DRAG_STEPS = 12
 
 
 ORB_AREA_PATH = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive" / "orb.json"
+
+
+def orb_monitor(path=ORB_AREA_PATH):
+    try:
+        return json.loads(path.read_text()).get("monitor") or None
+    except (OSError, ValueError):
+        return None
+
 COMPARE_SCALE = 0.25
 OCR_SCALE = 2
 CHANGE_POLL_SECONDS = 0.2
@@ -302,23 +370,20 @@ class Desktop:
         hyprctl_dispatch(f"hl.dsp.exec_cmd({lua_string(command)})")
 
     def focus_window(self, address):
-        if not re.fullmatch(r"0x[0-9a-fA-F]+", address):
-            raise ValueError(f"not a window address: {address}")
+        check_address(address)
         hyprctl_dispatch(f'hl.dsp.focus({{window="address:{address}"}})')
 
     def list_windows(self):
-        windows = []
-        for client in hyprctl_json("clients"):
-            if not client.get("mapped", True):
-                continue
-            windows.append({
-                "address": client["address"],
-                "class": client.get("class", ""),
-                "title": client.get("title", ""),
-                "workspace": client.get("workspace", {}).get("name", ""),
-                "focused": client.get("focusHistoryID") == 0,
-            })
-        return windows
+        return describe_windows(hyprctl_json("clients"), hyprctl_json("monitors"), hyprctl_json("workspaces"))
+
+    def move_window(self, address, workspace, monitor=None):
+        hyprctl_dispatch(move_window_expression(address, workspace, monitor or orb_monitor()))
+
+    def close_window(self, address):
+        hyprctl_dispatch(close_window_expression(address))
+
+    def show_workspace(self, workspace, monitor=None):
+        hyprctl_dispatch(show_workspace_expression(workspace, monitor or orb_monitor()))
 
     def run_command(self, command, timeout=60):
         with tempfile.TemporaryFile() as output:

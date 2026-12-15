@@ -115,7 +115,7 @@ class ClaudeAgent:
             for event in claude_events(line):
                 if event["type"] == "session":
                     self.session_id = event["id"]
-                else:
+                elif process is self.process:
                     self.emit(event)
         code = process.wait()
         if code not in (0, -9, -15) and process is self.process:

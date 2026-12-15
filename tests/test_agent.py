@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from daemon.agent import claude_command, claude_events, user_message_line
+from daemon.agent import ClaudeAgent, claude_command, claude_events, user_message_line
 
 
 class ClaudeEventsTest(unittest.TestCase):
@@ -79,3 +79,22 @@ class UserMessageLineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StoppedProcess:
+    def __init__(self, lines):
+        self.stdout = lines
+
+    def wait(self):
+        return -9
+
+
+class ClaudeAgentTest(unittest.TestCase):
+    def test_events_from_a_stopped_process_are_ignored(self):
+        events = []
+        agent = ClaudeAgent("claude", "", "medium", "mcp.json", "", "/tmp", events.append)
+        result = json.dumps({"type": "result", "num_turns": 2, "duration_ms": 10, "total_cost_usd": 0.1})
+
+        agent._read(StoppedProcess([result + "\n"]))
+
+        self.assertEqual(events, [])

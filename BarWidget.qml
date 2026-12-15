@@ -9,8 +9,7 @@ BarWidget {
 
   moduleName: "smetak13.omadive"
 
-  readonly property bool orbShown: !!(bar && bar.shell && bar.shell.openPanelIds)
-    && bar.shell.openPanelIds[moduleName] === true
+  readonly property bool orbShown: !!(bar && bar.shell) && bar.shell.isPluginOpen(moduleName)
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
   readonly property var providerNames: ({ claude: "Claude", codex: "OpenAI Codex" })
   readonly property var loginCommands: ({ claude: "claude auth login", codex: "codex login" })
@@ -45,7 +44,12 @@ BarWidget {
 
   Strings { id: strings }
 
-  HoverHandler { id: iconHover }
+  HoverHandler {
+    id: iconHover
+    onHoveredChanged: if (hovered) barComet.pop()
+  }
+
+  onOrbShownChanged: if (orbShown) barComet.pop()
 
   Timer {
     running: root.settingsOpen && !popup.containsMouse && !iconHover.hovered
@@ -76,7 +80,18 @@ BarWidget {
     bar: root.bar
     active: root.orbShown
     tooltipText: strings.t("tooltip")
-    text: "\u{F0674}"
+    hasVisualContent: true
+
+    CometIcon {
+      id: barComet
+      anchors.centerIn: parent
+      size: Style.bar.iconCanvas
+      weight: 1.3
+      scale: button.pressScale
+      tint: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      turnsPerSecond: root.orbShown ? 0.45 : iconHover.hovered ? 0.9 : 0
+      energy: root.orbShown ? 0.25 : iconHover.hovered ? 0.5 : 0
+    }
 
     onPressed: function(mouseButton) {
       if (!root.bar || !root.bar.shell) return

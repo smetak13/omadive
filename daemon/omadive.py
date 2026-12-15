@@ -92,6 +92,15 @@ def is_stop_command(text):
     return plain_words(text) in STOP_PHRASES
 
 
+def interruption(request, text):
+    return (
+        f"You were interrupted while working on: {request}\n"
+        f"The user just said: {text}\n"
+        "Their new words come first: they may correct, extend or replace the task. "
+        "Look at the screen and go on from how things are now, without redoing finished steps."
+    )
+
+
 class Daemon:
     def __init__(self, config):
         self.config = config
@@ -203,8 +212,8 @@ class Daemon:
                 self._stop_locked()
                 return
             if self.busy:
-                self.inbox.append(text)
-                return
+                self.agent.stop()
+                text = interruption(self.request, text)
             self.busy = True
         self._start_turn(text)
 

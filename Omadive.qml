@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -160,7 +161,8 @@ Item {
   }
 
   onBusyAreaChanged: root.publishBusyArea()
-  onWorkChanged: root.publishBusyArea()
+  onWorkChanged: { root.publishBusyArea(); orbComet.pop() }
+  onMicChanged: if (mic === "hearing") orbComet.pop()
 
   FileView {
     id: orbArea
@@ -174,8 +176,7 @@ Item {
     printErrors: false
     JsonAdapter {
       id: saved
-      property real x: -1
-      property real y: -1
+      property var positions: ({})
     }
   }
 
@@ -208,6 +209,11 @@ Item {
       Region { item: root.bubbleShown ? bubble : null }
     }
 
+    readonly property var savedPosition: saved.positions[root.screenName] || null
+
+    function homeX() { return clampX(savedPosition ? savedPosition.x : width - root.orbSize - root.margin) }
+    function homeY() { return clampY(savedPosition ? savedPosition.y : height - root.orbSize - root.margin * 3) }
+
     function clampX(value) { return Math.max(0, Math.min(width - orb.width, value)) }
     function clampY(value) { return Math.max(0, Math.min(height - orb.height, value)) }
 
@@ -216,8 +222,8 @@ Item {
       visible: root.opened
       width: root.orbSize
       height: root.orbSize
-      x: surface.clampX(saved.x >= 0 ? saved.x : surface.width - root.orbSize - root.margin)
-      y: surface.clampY(saved.y >= 0 ? saved.y : surface.height - root.orbSize - root.margin * 3)
+      x: surface.homeX()
+      y: surface.homeY()
 
       Rectangle {
         id: pulse
@@ -246,61 +252,49 @@ Item {
       Rectangle {
         id: body
         anchors.fill: parent
+        visible: root.waiting
         radius: width / 2
-        color: root.waiting ? root.accent : root.surfaceColor
-        border.color: root.accent
-        border.width: Math.max(2, Style.space(2))
-        opacity: root.muted ? 0.55 : 1
-        scale: orbMouse.pressed ? 0.95 : (root.mic === "idle" && root.work === "idle" ? breathing.value : 1)
-        Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-
-        QtObject {
-          id: breathing
-          property real value: 1
-          SequentialAnimation on value {
-            running: root.opened && root.mic === "idle" && root.work === "idle"
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 1.04; duration: 1800; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 1.04; to: 1; duration: 1800; easing.type: Easing.InOutSine }
-          }
-        }
+        color: root.accent
+        scale: orbMouse.pressed ? 0.95 : 1
 
         Text {
           anchors.centerIn: parent
           textFormat: Text.PlainText
-          color: root.waiting ? root.surfaceColor : root.accent
+          color: root.surfaceColor
           font.family: Style.font.family
           font.pixelSize: Math.round(root.orbSize * 0.42)
-          text: root.muted ? "\u{F036D}"
-            : root.waiting ? (root.bubbleKind === "confirm" ? "\u{F0ECC}" : "\u{F02D6}")
-            : root.mic === "hearing" ? "\u{F036C}"
-            : "\u{F0674}"
+          text: root.bubbleKind === "confirm" ? "\u{F0ECC}" : "\u{F02D6}"
         }
       }
 
-      Canvas {
-        id: spinner
-        anchors.fill: parent
-        anchors.margins: -Style.space(4)
-        visible: root.work === "working" || root.mic === "transcribing"
-        opacity: root.work === "working" ? 1 : 0.5
-        onPaint: {
-          var context = getContext("2d")
-          context.reset()
-          context.strokeStyle = root.accent
-          context.lineWidth = Math.max(2, Style.space(3))
-          context.lineCap = "round"
-          context.beginPath()
-          context.arc(width / 2, height / 2, width / 2 - context.lineWidth, 0, Math.PI * 0.6)
-          context.stroke()
+      CometIcon {
+        id: orbComet
+        anchors.centerIn: parent
+        visible: !root.waiting
+        size: root.orbSize
+        tint: root.accent
+        opacity: root.muted ? 0.4 : 1
+        scale: orbMouse.pressed ? 0.92 : 1
+        turnsPerSecond: !root.opened || root.muted ? 0
+          : root.work === "working" ? 1.3
+          : root.mic === "transcribing" ? 0.9
+          : root.mic === "hearing" ? 0.6
+          : 0.25
+        energy: !root.opened || root.muted ? 0
+          : root.work === "working" ? 1
+          : root.mic === "transcribing" ? 0.7
+          : root.mic === "hearing" ? 0.6
+          : 0.15
+        layer.enabled: true
+        layer.effect: MultiEffect {
+          shadowEnabled: true
+          shadowColor: root.surfaceColor
+          shadowBlur: 0.8
+          shadowOpacity: 0.9
+          shadowHorizontalOffset: 0
+          shadowVerticalOffset: 0
         }
-        RotationAnimator on rotation {
-          running: spinner.visible
-          from: 0
-          to: 360
-          duration: 900
-          loops: Animation.Infinite
-        }
+        Behavior on opacity { NumberAnimation { duration: Style.duration(180) } }
       }
 
       MouseArea {
@@ -322,9 +316,13 @@ Item {
         onPositionChanged: if (drag.active) moved = true
         onReleased: {
           if (moved) {
-            saved.x = orb.x
-            saved.y = orb.y
+            var positions = {}
+            for (var name in saved.positions) positions[name] = saved.positions[name]
+            positions[root.screenName] = { x: orb.x, y: orb.y }
+            saved.positions = positions
             placement.writeAdapter()
+            orb.x = Qt.binding(function() { return surface.homeX() })
+            orb.y = Qt.binding(function() { return surface.homeY() })
             return
           }
           if (button === Qt.LeftButton) root.toggleMute()
