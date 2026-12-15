@@ -78,6 +78,25 @@ TOOLS = [
         "inputSchema": schema({"command": {"type": "string"}, "background": {"type": "boolean"}}, ["command"]),
     },
     {
+        "name": "wait_for_change",
+        "description": "Wait without spending model calls until the screen (or a region of the latest screenshot) changes, or until some text appears on it. Use instead of repeated screenshots while a page loads, an export runs or a dialog is expected. Returns what happened and a fresh screenshot.",
+        "inputSchema": schema({
+            "region": schema({"x": {"type": "integer"}, "y": {"type": "integer"}, "width": {"type": "integer"}, "height": {"type": "integer"}}, ["x", "y", "width", "height"]),
+            "text": {"type": "string", "description": "Wait until this text is visible; case and accents are ignored"},
+            "timeout": {"type": "integer", "minimum": 1, "maximum": 120, "description": "Seconds, default 30"},
+        }),
+    },
+    {
+        "name": "watch_screen",
+        "description": "Record the screen for a few seconds and return the frames tiled into one timestamped image, 4 per second. Use to see motion: animations, transitions, playing video, whether something actually happened.",
+        "inputSchema": schema({"seconds": {"type": "number", "minimum": 0.5, "maximum": 4}}, ["seconds"]),
+    },
+    {
+        "name": "video_keyframes",
+        "description": "Look through a video file or URL (YouTube and others via yt-dlp): returns timestamped grids of scene changes and regular samples, at most 24 frames. Use start and end (seconds) to look closer at a part. Then seek the player to the time you found.",
+        "inputSchema": schema({"source": {"type": "string"}, "start": {"type": "number", "minimum": 0}, "end": {"type": "number", "minimum": 0}}, ["source"]),
+    },
+    {
         "name": "job_status",
         "description": "Show whether a background job is still running, with the end of its output.",
         "inputSchema": schema({"id": {"type": "integer"}}, ["id"]),
@@ -139,12 +158,13 @@ def text(value):
     return {"type": "text", "text": value}
 
 
+def image(jpeg):
+    return {"type": "image", "data": base64.b64encode(jpeg).decode("ascii"), "mimeType": "image/jpeg"}
+
+
 def screenshot_content(capture):
-    frame, image = capture
-    return [
-        text(f"Screenshot {frame.image_width}x{frame.image_height} of {frame.monitor_name}."),
-        {"type": "image", "data": base64.b64encode(image).decode("ascii"), "mimeType": "image/jpeg"},
-    ]
+    frame, jpeg = capture
+    return [text(f"Screenshot {frame.image_width}x{frame.image_height} of {frame.monitor_name}."), image(jpeg)]
 
 
 def confirmed(hub, action, **details):
@@ -201,6 +221,15 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
             edit_file(arguments["path"], arguments["old_text"], arguments["new_text"])
             return [text("Edited.")]
         return guarded(hub, f"edit {arguments['path']}", edit, path_risk(arguments["path"]))
+    if name == "wait_for_change":
+        outcome = desktop.wait_for_change(arguments.get("region"), arguments.get("text"), arguments.get("timeout", 30))
+        return [text(outcome), *screenshot_content(desktop.screenshot())]
+    if name == "watch_screen":
+        strip = desktop.filmstrip(arguments["seconds"])
+        return [text("Frames left to right, top to bottom, labelled with seconds since the start."), image(strip)]
+    if name == "video_keyframes":
+        grids = desktop.video_keyframes(arguments["source"], arguments.get("start", 0), arguments.get("end"))
+        return [text(f"{len(grids)} grid(s) of frames labelled with their time in the video (m:ss)."), *[image(grid) for grid in grids]]
     if name == "use_more_effort":
         hub.request({"op": "escalate"})
         return [text("Stop now without another tool call.")]
@@ -262,13 +291,14 @@ def handle_message(desktop, hub, memory, jobs, message):
 def main():
     from pathlib import Path
 
-    from daemon.desktop import Desktop
+    from daemon.desktop import Desktop, ocr_languages
     from daemon.hub import HubClient
     from daemon.jobs import Jobs
     from daemon.memory import Memory
     from daemon.pointer import VirtualPointer
+    from daemon.setup import installed_ocr_codes, read_config
 
-    desktop = Desktop(VirtualPointer())
+    desktop = Desktop(VirtualPointer(), ocr_language=ocr_languages(read_config().get("language", "en"), installed_ocr_codes()))
     hub = HubClient(os.environ.get("OMADIVE_HUB", ""))
     memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
     jobs = Jobs(lambda job: hub.request({"op": "job_done", **job}))

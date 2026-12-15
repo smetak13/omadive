@@ -145,6 +145,29 @@ Item {
     }
   }
 
+  readonly property var busyArea: {
+    var pad = root.orbSize / 2
+    var left = orb.x - pad, top = orb.y - pad, right = orb.x + orb.width + pad, bottom = orb.y + orb.height + pad
+    if (bubble.visible) {
+      left = Math.min(left, bubble.x); top = Math.min(top, bubble.y)
+      right = Math.max(right, bubble.x + bubble.width); bottom = Math.max(bottom, bubble.y + bubble.height)
+    }
+    return { monitor: root.screenName, x: Math.round(left), y: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
+  }
+
+  function publishBusyArea() {
+    if (root.opened) orbArea.setText(JSON.stringify(root.busyArea))
+  }
+
+  onBusyAreaChanged: root.publishBusyArea()
+  onWorkChanged: root.publishBusyArea()
+
+  FileView {
+    id: orbArea
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/omadive/orb.json"
+    printErrors: false
+  }
+
   FileView {
     id: placement
     path: Quickshell.env("HOME") + "/.local/state/omadive/ui.json"

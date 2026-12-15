@@ -30,6 +30,18 @@ class FakeDesktop:
     def drag(self, x, y, to_x, to_y):
         self.calls.append(("drag", x, y, to_x, to_y))
 
+    def wait_for_change(self, region=None, text=None, timeout=30):
+        self.calls.append(("wait", region, text, timeout))
+        return "The screen changed after 1.2 s."
+
+    def filmstrip(self, seconds):
+        self.calls.append(("filmstrip", seconds))
+        return b"strip-jpeg"
+
+    def video_keyframes(self, source, start=0, end=None):
+        self.calls.append(("keyframes", source, start, end))
+        return [b"grid-1", b"grid-2"]
+
 
 class FakeJobs:
     def __init__(self):
@@ -95,7 +107,7 @@ class HandleMessageTest(unittest.TestCase):
         response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
         names = {tool["name"] for tool in response["result"]["tools"]}
-        expected = {"screenshot", "click", "type_text", "press_keys", "run_command", "launch_app", "list_windows", "ask_user", "tell_user", "request_confirmation", "remember", "forget", "close_omadive", "drag", "read_file", "write_file", "edit_file", "job_status", "use_more_effort"}
+        expected = {"screenshot", "click", "type_text", "press_keys", "run_command", "launch_app", "list_windows", "ask_user", "tell_user", "request_confirmation", "remember", "forget", "close_omadive", "drag", "read_file", "write_file", "edit_file", "job_status", "use_more_effort", "wait_for_change", "watch_screen", "video_keyframes"}
         self.assertTrue(expected <= names)
 
     def test_click_acts_and_returns_a_fresh_screenshot(self):
@@ -242,6 +254,30 @@ class HandleMessageTest(unittest.TestCase):
         self.call("use_more_effort", {})
 
         self.assertIn({"op": "escalate"}, self.hub.requests)
+
+
+    def test_wait_for_change_reports_what_happened_with_a_fresh_screenshot(self):
+        region = {"x": 0, "y": 0, "width": 100, "height": 50}
+
+        response = self.call("wait_for_change", {"region": region, "timeout": 20})
+
+        self.assertIn(("wait", region, None, 20), self.desktop.calls)
+        self.assertIn("changed after 1.2 s", self.texts(response)[0])
+        self.assertEqual(response["result"]["content"][-1]["type"], "image")
+
+    def test_watch_screen_returns_one_filmstrip_image(self):
+        response = self.call("watch_screen", {"seconds": 2})
+
+        images = [block for block in response["result"]["content"] if block["type"] == "image"]
+        self.assertEqual(len(images), 1)
+        self.assertIn(("filmstrip", 2), self.desktop.calls)
+
+    def test_video_keyframes_returns_every_grid(self):
+        response = self.call("video_keyframes", {"source": "https://youtu.be/x", "start": 60})
+
+        images = [block for block in response["result"]["content"] if block["type"] == "image"]
+        self.assertEqual(len(images), 2)
+        self.assertIn(("keyframes", "https://youtu.be/x", 60, None), self.desktop.calls)
 
 
 if __name__ == "__main__":

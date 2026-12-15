@@ -32,6 +32,11 @@ LANGUAGES = {
     "ko": "한국어",
     "zh": "中文",
 }
+OCR_CODES = {
+    "en": "eng", "cs": "ces", "de": "deu", "es": "spa", "fr": "fra", "it": "ita", "nl": "nld", "pl": "pol",
+    "pt": "por", "sv": "swe", "tr": "tur", "uk": "ukr", "ru": "rus", "ja": "jpn", "ko": "kor", "zh": "chi_sim",
+}
+TESSDATA = Path("/usr/share/tessdata")
 SETTINGS = {"backend": BACKENDS, "language": tuple(LANGUAGES)}
 STATUS_TIMEOUT_SECONDS = 10
 
@@ -101,15 +106,21 @@ def download_whisper_model(path=WHISPER_MODEL_PATH):
     partial.rename(path)
 
 
+def installed_ocr_codes():
+    return {path.name.removesuffix(".traineddata") for path in TESSDATA.glob("*.traineddata")}
+
+
 def status():
     config = read_config()
     providers = provider_status()
+    ocr_code = OCR_CODES[config.get("language", "en")]
     return {
         "providers": providers,
         "backend": choose_backend(config.get("backend", ""), providers),
         "language": config.get("language", "en"),
         "languages": [{"code": code, "name": name} for code, name in LANGUAGES.items()],
         "whisperInstalled": bool(shutil.which("whisper-server")),
+        "ocrPackage": "" if ocr_code in installed_ocr_codes() else f"tesseract-data-{ocr_code}",
     }
 
 

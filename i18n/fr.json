@@ -27,5 +27,6 @@
   "risk.kill processes": "Arrêter des processus",
   "risk.publish or rewrite git history": "Publier ou réécrire l’historique git",
   "risk.act on GitHub": "Agir sur GitHub",
-  "risk.connect to another machine": "Se connecter à une autre machine"
+  "risk.connect to another machine": "Se connecter à une autre machine",
+  "settings.installOcr": "Installer la reconnaissance de texte pour cette langue"
 }

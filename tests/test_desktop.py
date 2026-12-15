@@ -1,7 +1,7 @@
 import time
 import unittest
 
-from daemon.desktop import Desktop, Frame, focused_monitor, lua_string, wtype_args_for_keys
+from daemon.desktop import Desktop, Frame, focused_monitor, ignore_box, lua_string, ocr_languages, text_matches, wtype_args_for_keys
 
 
 class WtypeArgsForKeysTest(unittest.TestCase):
@@ -92,6 +92,52 @@ class RunCommandTest(unittest.TestCase):
 
         self.assertLess(time.monotonic() - started, 2)
         self.assertIn("hi", output)
+
+
+class RegionTest(unittest.TestCase):
+    def test_region_maps_to_global_logical_geometry(self):
+        frame = Frame("eDP-2", 100, 0, 720, 450, 0.5)
+
+        self.assertEqual(frame.region_to_global(10, 20, 100, 50), (120, 40, 200, 100))
+
+    def test_region_must_fit_the_screenshot(self):
+        frame = Frame("eDP-2", 0, 0, 720, 450, 0.5)
+
+        with self.assertRaises(ValueError):
+            frame.region_to_global(700, 0, 100, 50)
+
+
+class IgnoreBoxTest(unittest.TestCase):
+    def test_orb_area_is_mapped_into_the_captured_frame(self):
+        area = {"monitor": "eDP-2", "x": 1300, "y": 700, "width": 100, "height": 80}
+
+        box = ignore_box(area, monitor=("eDP-2", 0, 0), capture=(1000, 600), scale=0.25)
+
+        self.assertEqual(box, (75, 25, 100, 45))
+
+    def test_orb_on_another_monitor_is_not_ignored(self):
+        area = {"monitor": "HDMI-1", "x": 0, "y": 0, "width": 100, "height": 80}
+
+        self.assertIsNone(ignore_box(area, monitor=("eDP-2", 0, 0), capture=(0, 0), scale=0.25))
+
+
+class TextMatchesTest(unittest.TestCase):
+    def test_ignores_case_spacing_and_accents(self):
+        self.assertTrue(text_matches("Uloženo", "Soubor byl\nULOZENO do složky"))
+
+    def test_missing_text_does_not_match(self):
+        self.assertFalse(text_matches("Export done", "Exporting 40%"))
+
+
+class OcrLanguagesTest(unittest.TestCase):
+    def test_adds_the_selected_language_when_its_data_is_installed(self):
+        self.assertEqual(ocr_languages("cs", installed={"eng", "ces"}), "eng+ces")
+
+    def test_falls_back_to_english_without_the_data(self):
+        self.assertEqual(ocr_languages("cs", installed={"eng"}), "eng")
+
+    def test_english_is_read_once(self):
+        self.assertEqual(ocr_languages("en", installed={"eng"}), "eng")
 
 
 if __name__ == "__main__":

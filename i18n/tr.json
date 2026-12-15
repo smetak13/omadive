@@ -27,5 +27,6 @@
   "risk.kill processes": "Süreçleri sonlandır",
   "risk.publish or rewrite git history": "Git geçmişini yayınla veya yeniden yaz",
   "risk.act on GitHub": "GitHub’da işlem yap",
-  "risk.connect to another machine": "Başka bir makineye bağlan"
+  "risk.connect to another machine": "Başka bir makineye bağlan",
+  "settings.installOcr": "Bu dil için metin tanımayı yükle"
 }

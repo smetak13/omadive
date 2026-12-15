@@ -1,9 +1,15 @@
 import json
+import os
 import re
 import subprocess
 import tempfile
 import time
+import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
+
+from daemon.setup import OCR_CODES
+from daemon.vision import change_ratio, tile, video_keyframes
 
 MODIFIERS = {
     "ctrl": "ctrl",
@@ -98,6 +104,12 @@ class Frame:
             grim_scale=grim_scale,
         )
 
+    def region_to_global(self, x, y, width, height):
+        left, top = self.to_global(x, y)
+        if width <= 0 or height <= 0 or x + width > self.image_width or y + height > self.image_height:
+            raise ValueError(f"region {width}x{height} at ({x}, {y}) does not fit the {self.image_width}x{self.image_height} screenshot")
+        return left, top, round(width / self.grim_scale), round(height / self.grim_scale)
+
     def to_global(self, x, y):
         if not (0 <= x < self.image_width and 0 <= y < self.image_height):
             raise ValueError(f"point ({x}, {y}) is outside the {self.image_width}x{self.image_height} screenshot")
@@ -105,6 +117,15 @@ class Frame:
             self.origin_x + round(x / self.grim_scale),
             self.origin_y + round(y / self.grim_scale),
         )
+
+
+def ignore_box(area, monitor, capture, scale):
+    name, origin_x, origin_y = monitor
+    if area.get("monitor") != name:
+        return None
+    left = origin_x + area["x"] - capture[0]
+    top = origin_y + area["y"] - capture[1]
+    return (round(left * scale), round(top * scale), round((left + area["width"]) * scale), round((top + area["height"]) * scale))
 
 
 def hyprctl_json(*args):
@@ -128,9 +149,35 @@ def hyprctl_dispatch(expression):
 DRAG_STEPS = 12
 
 
+ORB_AREA_PATH = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive" / "orb.json"
+COMPARE_SCALE = 0.25
+OCR_SCALE = 2
+CHANGE_POLL_SECONDS = 0.2
+TEXT_POLL_SECONDS = 1.0
+CHANGE_THRESHOLD = 0.002
+FILMSTRIP_FPS = 4
+FILMSTRIP_SCALE = 0.27
+FILMSTRIP_COLUMNS = 4
+
+
+def _normalized(text):
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return " ".join("".join(character for character in decomposed if not unicodedata.combining(character)).split())
+
+
+def text_matches(needle, haystack):
+    return _normalized(needle) in _normalized(haystack)
+
+
+def ocr_languages(language, installed):
+    selected = OCR_CODES[language]
+    return "eng" if selected == "eng" or selected not in installed else f"eng+{selected}"
+
+
 class Desktop:
-    def __init__(self, pointer, max_width=1280):
+    def __init__(self, pointer, max_width=1280, ocr_language="eng"):
         self.pointer = pointer
+        self.ocr_language = ocr_language
         self.max_width = max_width
         self.frame = None
 
@@ -170,6 +217,67 @@ class Desktop:
         for _ in range(count):
             self.pointer.click(button)
             time.sleep(0.08)
+
+    def _capture_args(self, region):
+        if self.frame is None:
+            self.screenshot()
+        if region is None:
+            monitor = hyprctl_json("monitors")
+            current = next(m for m in monitor if m["name"] == self.frame.monitor_name)
+            return ["-o", self.frame.monitor_name], (current["x"], current["y"])
+        left, top, width, height = self.frame.region_to_global(region["x"], region["y"], region["width"], region["height"])
+        return ["-g", f"{left},{top} {width}x{height}"], (left, top)
+
+    def _grab(self, target, scale, kind):
+        return subprocess.run(["grim", *target, "-s", str(scale), "-t", kind, "-"], capture_output=True, check=True).stdout
+
+    def _orb_ignore_box(self, origin):
+        try:
+            area = json.loads(ORB_AREA_PATH.read_text())
+        except (OSError, ValueError):
+            return None
+        monitor = next(m for m in hyprctl_json("monitors") if m["name"] == self.frame.monitor_name)
+        return ignore_box(area, (monitor["name"], monitor["x"], monitor["y"]), origin, COMPARE_SCALE)
+
+    def read_text(self, region=None):
+        target, _ = self._capture_args(region)
+        image = self._grab(target, OCR_SCALE, "png")
+        return subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "-l", self.ocr_language], input=image, capture_output=True, check=True).stdout.decode(errors="replace")
+
+    def wait_for_change(self, region=None, text=None, timeout=30):
+        started = time.monotonic()
+        deadline = started + timeout
+        if text:
+            while time.monotonic() < deadline:
+                if text_matches(text, self.read_text(region)):
+                    return f"'{text}' appeared after {time.monotonic() - started:.1f} s."
+                time.sleep(TEXT_POLL_SECONDS)
+            return f"'{text}' did not appear within {timeout} s."
+        target, origin = self._capture_args(region)
+        ignore = self._orb_ignore_box(origin)
+        baseline = self._grab(target, COMPARE_SCALE, "ppm")
+        while time.monotonic() < deadline:
+            time.sleep(CHANGE_POLL_SECONDS)
+            if change_ratio(baseline, self._grab(target, COMPARE_SCALE, "ppm"), ignore) > CHANGE_THRESHOLD:
+                return f"The screen changed after {time.monotonic() - started:.1f} s."
+        return f"Nothing changed within {timeout} s."
+
+    def filmstrip(self, seconds):
+        target, _ = self._capture_args(None)
+        interval = 1 / FILMSTRIP_FPS
+        with tempfile.TemporaryDirectory() as directory:
+            frames = []
+            started = time.monotonic()
+            for index in range(round(seconds * FILMSTRIP_FPS)):
+                time.sleep(max(0, started + index * interval - time.monotonic()))
+                path = Path(directory) / f"{index:02d}.jpg"
+                path.write_bytes(self._grab(target, FILMSTRIP_SCALE, "jpeg"))
+                frames.append((f"{time.monotonic() - started:.2f} s", path))
+            return tile(frames, FILMSTRIP_COLUMNS)
+
+    def video_keyframes(self, source, start=0, end=None):
+        with tempfile.TemporaryDirectory() as directory:
+            return video_keyframes(source, Path(directory), start, end)
 
     def drag(self, x, y, to_x, to_y):
         self.move(x, y)

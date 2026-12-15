@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.setup import choose_backend, claude_logged_in, codex_logged_in, save_setting
+from daemon.setup import OCR_CODES, LANGUAGES, choose_backend, claude_logged_in, codex_logged_in, save_setting
 
 
 class LoginStatusTest(unittest.TestCase):
@@ -56,6 +56,11 @@ class SaveSettingTest(unittest.TestCase):
         for key, value in [("backend", "gemini"), ("language", "xx"), ("whisper_model", "/tmp/evil")]:
             with self.assertRaises(ValueError, msg=key):
                 save_setting(self.path, key, value)
+
+
+class OcrCodesTest(unittest.TestCase):
+    def test_every_language_has_a_tesseract_code(self):
+        self.assertEqual(set(OCR_CODES), set(LANGUAGES))
 
 
 if __name__ == "__main__":

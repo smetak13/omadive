@@ -157,6 +157,13 @@ BarWidget {
 
         Label { text: strings.t("settings.language"); font.bold: true; topPadding: Style.space(4) }
 
+        Button {
+          visible: !!root.setup && root.setup.ocrPackage !== ""
+          text: strings.t("settings.installOcr")
+          bordered: true
+          onClicked: root.runInTerminal("omarchy-pkg-add " + root.setup.ocrPackage)
+        }
+
         Flow {
           width: parent.width
           spacing: Style.space(4)

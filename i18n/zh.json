@@ -27,5 +27,6 @@
   "risk.kill processes": "结束进程",
   "risk.publish or rewrite git history": "发布或重写 git 历史",
   "risk.act on GitHub": "在 GitHub 上操作",
-  "risk.connect to another machine": "连接到另一台机器"
+  "risk.connect to another machine": "连接到另一台机器",
+  "settings.installOcr": "安装此语言的文字识别"
 }

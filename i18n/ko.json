@@ -27,5 +27,6 @@
   "risk.kill processes": "프로세스 종료",
   "risk.publish or rewrite git history": "git 기록 게시 또는 다시 쓰기",
   "risk.act on GitHub": "GitHub에서 작업",
-  "risk.connect to another machine": "다른 컴퓨터에 연결"
+  "risk.connect to another machine": "다른 컴퓨터에 연결",
+  "settings.installOcr": "이 언어의 텍스트 인식 설치"
 }
