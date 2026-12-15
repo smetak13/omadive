@@ -17,6 +17,9 @@ class FakeDesktop:
 
     settled_screenshot = screenshot
 
+    def ensure_frame(self):
+        return self.frame
+
     def settle(self):
         self.calls.append(("settle",))
 
@@ -259,6 +262,20 @@ class HandleMessageTest(unittest.TestCase):
         self.assertEqual(self.desktop.calls, [("click", 66, 273, "left", 1), ("settle",), ("drag", 180, 273, 408, 520)])
         images = [block for block in response["result"]["content"] if block["type"] == "image"]
         self.assertEqual(len(images), 1)
+
+    def test_draw_on_screen_sends_marks_in_monitor_pixels_to_the_orb(self):
+        self.desktop.frame = Frame("eDP-2", 0, 0, 720, 450, 0.5)
+        marks = [{"x": 10, "y": 20, "width": 100, "height": 30, "label": "Export"}, {"x": 300, "y": 200, "label": "1"}]
+
+        response = self.call("draw_on_screen", {"marks": marks})
+
+        draw = next(request for request in self.hub.requests if request["op"] == "draw")
+        self.assertEqual(draw["monitor"], "eDP-2")
+        self.assertEqual(draw["marks"], [
+            {"x": 20, "y": 40, "width": 200, "height": 60, "label": "Export"},
+            {"x": 600, "y": 400, "width": 0, "height": 0, "label": "1"},
+        ])
+        self.assertNotIn("isError", response["result"])
 
     def test_drag_moves_from_one_point_to_another(self):
         self.call("drag", {"x": 10, "y": 20, "to_x": 300, "to_y": 40})

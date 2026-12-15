@@ -230,6 +230,13 @@ class FreshSessionClickTest(unittest.TestCase):
         dispatch.assert_called_once_with("hl.dsp.cursor.move({x=3840,y=540})")
 
 
+class ToMonitorTest(unittest.TestCase):
+    def test_screenshot_pixels_become_logical_pixels_on_the_monitor(self):
+        frame = Frame("eDP-2", 2560, 0, 720, 450, 0.5)
+
+        self.assertEqual(frame.to_monitor(100, 40, 30, 20), (200, 80, 60, 40))
+
+
 class RegionTest(unittest.TestCase):
     def test_region_maps_to_global_logical_geometry(self):
         frame = Frame("eDP-2", 100, 0, 720, 450, 0.5)

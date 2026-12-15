@@ -104,6 +104,10 @@ class Frame:
             grim_scale=grim_scale,
         )
 
+    def to_monitor(self, x, y, width=0, height=0):
+        self.to_global(x, y)
+        return tuple(round(value / self.grim_scale) for value in (x, y, width, height))
+
     def region_to_global(self, x, y, width, height):
         left, top = self.to_global(x, y)
         if width <= 0 or height <= 0 or x + width > self.image_width or y + height > self.image_height:
@@ -275,10 +279,13 @@ class Desktop:
                 break
             previous = latest
 
-    def _global_point(self, x, y):
+    def ensure_frame(self):
         if self.frame is None:
             self.frame = Frame.for_monitor(focused_monitor(hyprctl_json("monitors")), self.max_width)
-        return self.frame.to_global(x, y)
+        return self.frame
+
+    def _global_point(self, x, y):
+        return self.ensure_frame().to_global(x, y)
 
     def move(self, x, y):
         gx, gy = self._global_point(x, y)

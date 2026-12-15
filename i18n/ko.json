@@ -28,5 +28,6 @@
   "risk.publish or rewrite git history": "git 기록 게시 또는 다시 쓰기",
   "risk.act on GitHub": "GitHub에서 작업",
   "risk.connect to another machine": "다른 컴퓨터에 연결",
-  "settings.installOcr": "텍스트 인식 설치"
+  "settings.installOcr": "텍스트 인식 설치",
+  "daemon.listening": "듣고 있어요…"
 }

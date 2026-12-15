@@ -88,7 +88,7 @@ BarWidget {
       size: Style.bar.iconCanvas
       weight: 1.3
       scale: button.pressScale
-      tint: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      tint: button.foreground
       turnsPerSecond: root.orbShown ? 0.45 : iconHover.hovered ? 0.9 : 0
       energy: root.orbShown ? 0.25 : iconHover.hovered ? 0.5 : 0
     }

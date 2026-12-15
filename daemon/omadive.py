@@ -39,6 +39,7 @@ REPLY_TIMEOUT_SECONDS = 300
 ESCALATE_DELAY_SECONDS = 0.2
 CONTEXT_BUDGET = 30000
 RECENT_ACTIONS = 12
+SCREEN_ACTIONS = {"click", "drag", "scroll", "type_text", "press_keys", "do_actions", "launch_app", "focus_window", "show_workspace", "close_window", "move_window"}
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
@@ -282,6 +283,8 @@ class Daemon:
         elif event["type"] in ("action", "error"):
             if event["type"] == "action":
                 self._note_action(event)
+                if event["tool"] in SCREEN_ACTIONS:
+                    self.send({"type": "draw", "monitor": "", "marks": []})
             self.send(event)
         elif event["type"] == "done":
             self._log_usage(event)
@@ -320,6 +323,9 @@ class Daemon:
             if restart:
                 threading.Timer(ESCALATE_DELAY_SECONDS, self._continue_in_fresh_session).start()
             return {"messages": messages}
+        if op == "draw":
+            self.send({"type": "draw", "monitor": request.get("monitor", ""), "marks": request.get("marks", [])})
+            return {}
         if op == "tell":
             self.send({"type": "tell", "text": request.get("message", "")})
             return {}
@@ -390,6 +396,7 @@ class Daemon:
         else:
             self.listener.start()
             self.mic("idle")
+            self.send({"type": "hint", "text": self.strings.t("daemon.listening")})
 
     def handle(self, command):
         kind = command.get("type")

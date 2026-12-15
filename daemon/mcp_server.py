@@ -76,6 +76,26 @@ TOOLS = [
         }, ["steps"]),
     },
     {
+        "name": "draw_on_screen",
+        "description": "Draw boxes, points and short labels over the screen, aligned with the latest screenshot, to show the user where something is or what parts of an app do. A mark with width and height is a box with its top-left corner at x, y; without them it is a point. The drawing stays until the user speaks or you act on the screen; an empty list clears it.",
+        "inputSchema": schema({
+            "marks": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        **POINT,
+                        "width": {"type": "integer", "minimum": 1},
+                        "height": {"type": "integer", "minimum": 1},
+                        "label": {"type": "string", "description": "A few words, or a step number"},
+                    },
+                    "required": ["x", "y"],
+                },
+            },
+        }, ["marks"]),
+    },
+    {
         "name": "type_text",
         "description": "Type text into the focused window. Returns a new screenshot.",
         "inputSchema": schema({"text": {"type": "string"}}, ["text"]),
@@ -272,6 +292,14 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "close_omadive":
         hub.request({"op": "quit"})
         return [text("Omadive is closing.")]
+    if name == "draw_on_screen":
+        frame = desktop.ensure_frame()
+        marks = []
+        for mark in arguments["marks"]:
+            x, y, width, height = frame.to_monitor(mark["x"], mark["y"], mark.get("width", 0), mark.get("height", 0))
+            marks.append({"x": x, "y": y, "width": width, "height": height, "label": mark.get("label", "")})
+        hub.request({"op": "draw", "monitor": frame.monitor_name, "marks": marks})
+        return [text(f"Drew {len(marks)} mark(s) on {frame.monitor_name}." if marks else "Cleared the drawing.")]
     if name == "list_windows":
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
     if name == "run_command" and arguments.get("background"):

@@ -28,5 +28,6 @@
   "risk.publish or rewrite git history": "Publikovat nebo přepsat historii gitu",
   "risk.act on GitHub": "Provést akci na GitHubu",
   "risk.connect to another machine": "Připojit se k jinému počítači",
-  "settings.installOcr": "Nainstalovat rozpoznávání textu"
+  "settings.installOcr": "Nainstalovat rozpoznávání textu",
+  "daemon.listening": "Poslouchám…"
 }

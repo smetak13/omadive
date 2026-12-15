@@ -22,6 +22,8 @@ Item {
   property bool muted: false
   property bool typing: false
   property string screenName: ""
+  property string drawMonitor: ""
+  property var drawMarks: []
 
   readonly property string moduleName: "smetak13.omadive"
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
@@ -50,6 +52,7 @@ Item {
     root.opened = false
     root.typing = false
     root.clearBubble()
+    root.drawMarks = []
   }
 
   function dismiss() {
@@ -64,7 +67,8 @@ Item {
   function showBubble(kind, text) {
     root.bubbleKind = kind
     root.bubbleText = text
-    if (kind === "tell" || kind === "error") bubbleTimer.restart()
+    bubbleTimer.interval = kind === "hint" ? 2500 : 10000
+    if (kind === "tell" || kind === "error" || kind === "hint") bubbleTimer.restart()
     else bubbleTimer.stop()
   }
 
@@ -89,9 +93,14 @@ Item {
     if (event.type === "mic") root.mic = event.value
     else if (event.type === "work") root.work = event.value
     else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
+    else if (event.type === "hint" && root.bubbleKind === "") root.showBubble("hint", event.text)
     else if (event.type === "clear") root.clearBubble()
     else if (event.type === "quit") root.dismiss()
-    else if (event.type === "heard" && (root.bubbleKind === "tell" || root.bubbleKind === "error")) root.clearBubble()
+    else if (event.type === "draw") { root.drawMonitor = event.monitor || root.drawMonitor; root.drawMarks = event.marks || [] }
+    if (event.type === "heard") {
+      root.drawMarks = []
+      if (root.bubbleKind === "tell" || root.bubbleKind === "error" || root.bubbleKind === "hint") root.clearBubble()
+    }
   }
 
   ShellIpc {
@@ -356,7 +365,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         onEntered: bubbleTimer.stop()
-        onExited: if (root.bubbleKind === "tell" || root.bubbleKind === "error") bubbleTimer.restart()
+        onExited: if (root.bubbleKind === "tell" || root.bubbleKind === "error" || root.bubbleKind === "hint") bubbleTimer.restart()
       }
 
       Column {
@@ -406,6 +415,87 @@ Item {
             root.ask(text)
           }
           Keys.onEscapePressed: { input.text = ""; root.typing = false }
+        }
+      }
+    }
+  }
+
+  PanelWindow {
+    id: drawing
+
+    visible: root.opened && root.drawMarks.length > 0
+    screen: {
+      var screens = Quickshell.screens
+      for (var i = 0; i < screens.length; i++)
+        if (screens[i].name === root.drawMonitor) return screens[i]
+      return surface.screen
+    }
+    anchors { top: true; left: true; right: true; bottom: true }
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "omarchy-omadive-drawing"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+
+    Repeater {
+      model: root.drawMarks
+
+      Item {
+        id: mark
+
+        required property var modelData
+        readonly property bool box: modelData.width > 0 && modelData.height > 0
+        readonly property int pointRadius: Style.space(14)
+        readonly property color fill: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.14)
+
+        x: modelData.x
+        y: modelData.y
+        opacity: 0
+        Component.onCompleted: opacity = 1
+        Behavior on opacity { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+
+        Rectangle {
+          visible: mark.box
+          width: mark.modelData.width
+          height: mark.modelData.height
+          radius: Style.space(6)
+          color: mark.fill
+          border.color: root.accent
+          border.width: Math.max(2, Style.space(3))
+        }
+
+        Rectangle {
+          visible: !mark.box
+          x: -mark.pointRadius
+          y: -mark.pointRadius
+          width: mark.pointRadius * 2
+          height: width
+          radius: width / 2
+          color: mark.fill
+          border.color: root.accent
+          border.width: Math.max(2, Style.space(3))
+        }
+
+        Rectangle {
+          visible: mark.modelData.label !== ""
+          width: label.implicitWidth + Style.space(14)
+          height: label.implicitHeight + Style.space(6)
+          radius: height / 2
+          color: root.accent
+          x: mark.box ? 0 : mark.pointRadius + Style.space(4)
+          y: !mark.box ? -height / 2 : mark.modelData.y > height + Style.space(4) ? -height - Style.space(4) : mark.modelData.height + Style.space(4)
+
+          Text {
+            id: label
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: mark.modelData.label
+            color: root.surfaceColor
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            font.bold: true
+          }
         }
       }
     }

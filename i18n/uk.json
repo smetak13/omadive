@@ -28,5 +28,6 @@
   "risk.publish or rewrite git history": "Опублікувати або переписати історію git",
   "risk.act on GitHub": "Виконати дію на GitHub",
   "risk.connect to another machine": "Підключитися до іншого комп’ютера",
-  "settings.installOcr": "Встановити розпізнавання тексту"
+  "settings.installOcr": "Встановити розпізнавання тексту",
+  "daemon.listening": "Слухаю…"
 }
