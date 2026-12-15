@@ -36,7 +36,7 @@ Right-click the comet in the bar for settings; it closes when the pointer leaves
 ## Use
 
 - Click the comet in the bar to show or hide the orb. Hiding it stops the microphone, Whisper and the agent.
-- Then just talk; a short "Listening…" note shows when the microphone turns on. A glow behind the comet breathes while it listens and grows with your voice. The orb pulses while it hears you, spins while it works, and fills when it waits for your answer. Speaking while it works interrupts it: it stops at once and goes on with your new words, keeping what it was doing in mind.
+- Then just talk. A glow behind the comet breathes while it listens and grows with your voice. The orb pulses while it hears you, spins while it works, and fills when it waits for your answer. Speaking while it works interrupts it: it stops at once and goes on with your new words, keeping what it was doing in mind.
 - Drag the orb anywhere; it remembers the place on each monitor and opens on the focused one. Left click mutes or unmutes the microphone, right click opens a text field, middle click hides the orb.
 - From a keybinding or script: `omarchy-shell smetak13.omadive stop`, `... mute`, `... unmute`, `... type`, `... ask "open Spotify"`.
 

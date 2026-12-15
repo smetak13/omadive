@@ -398,7 +398,6 @@ class Daemon:
         else:
             self.listener.start()
             self.mic("idle")
-            self.send({"type": "hint", "text": self.strings.t("daemon.listening")})
 
     def handle(self, command):
         kind = command.get("type")

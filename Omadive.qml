@@ -78,8 +78,7 @@ Item {
   function showBubble(kind, text) {
     root.bubbleKind = kind
     root.bubbleText = text
-    bubbleTimer.interval = kind === "hint" ? 2500 : 10000
-    if (kind === "tell" || kind === "error" || kind === "hint") bubbleTimer.restart()
+    if (kind === "tell" || kind === "error") bubbleTimer.restart()
     else bubbleTimer.stop()
   }
 
@@ -105,13 +104,12 @@ Item {
     else if (event.type === "mic") { root.mic = event.value; if (event.value === "off") root.level = 0 }
     else if (event.type === "work") root.work = event.value
     else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
-    else if (event.type === "hint" && root.bubbleKind === "") root.showBubble("hint", event.text)
     else if (event.type === "clear") root.clearBubble()
     else if (event.type === "quit") root.dismiss()
     else if (event.type === "draw") { root.drawMonitor = event.monitor || root.drawMonitor; root.drawMarks = event.marks || [] }
     if (event.type === "heard") {
       root.drawMarks = []
-      if (root.bubbleKind === "tell" || root.bubbleKind === "error" || root.bubbleKind === "hint") root.clearBubble()
+      if (root.bubbleKind === "tell" || root.bubbleKind === "error") root.clearBubble()
     }
   }
 
@@ -252,10 +250,10 @@ Item {
         width: parent.width
         height: parent.height
         radius: width / 2
-        visible: root.opened && !root.muted && !root.waiting && root.mic !== "off"
+        visible: root.opened && !root.muted && root.mic !== "off"
         color: root.accent
         opacity: 0.14 + root.level * 0.36
-        scale: root.breathe + root.level * 0.6
+        scale: (root.waiting ? 0.9 + root.breathe * 0.35 : root.breathe) + root.level * 0.6
       }
 
       Rectangle {
@@ -389,7 +387,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         onEntered: bubbleTimer.stop()
-        onExited: if (root.bubbleKind === "tell" || root.bubbleKind === "error" || root.bubbleKind === "hint") bubbleTimer.restart()
+        onExited: if (root.bubbleKind === "tell" || root.bubbleKind === "error") bubbleTimer.restart()
       }
 
       Column {

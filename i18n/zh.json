@@ -28,6 +28,5 @@
   "risk.publish or rewrite git history": "发布或重写 git 历史",
   "risk.act on GitHub": "在 GitHub 上操作",
   "risk.connect to another machine": "连接到另一台机器",
-  "settings.installOcr": "安装文字识别",
-  "daemon.listening": "正在聆听…"
+  "settings.installOcr": "安装文字识别"
 }

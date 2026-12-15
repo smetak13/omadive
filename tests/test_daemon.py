@@ -2,8 +2,6 @@ import threading
 import unittest
 from unittest import mock
 
-from daemon.strings import Strings
-
 from daemon.omadive import CONTEXT_BUDGET, Daemon, higher_effort, is_close_command, is_stop_command, job_notice
 
 
@@ -161,23 +159,6 @@ class DrawingTest(unittest.TestCase):
         daemon.on_agent_event({"type": "action", "tool": "click", "input": {"x": 1, "y": 2}})
 
         self.assertIn({"type": "draw", "monitor": "", "marks": []}, daemon.sent)
-
-
-class FakeListener:
-    def start(self):
-        pass
-
-
-class ListeningHintTest(unittest.TestCase):
-    def test_turning_the_microphone_on_shows_a_short_listening_hint(self):
-        daemon = busy_daemon("")
-        daemon.strings = Strings("cs")
-        daemon.listener = FakeListener()
-        daemon.ready_to_listen = True
-
-        daemon.set_muted(False)
-
-        self.assertIn({"type": "hint", "text": "Poslouchám…"}, daemon.sent)
 
 
 class VoiceLevelTest(unittest.TestCase):

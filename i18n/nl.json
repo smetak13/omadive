@@ -28,6 +28,5 @@
   "risk.publish or rewrite git history": "Git-geschiedenis publiceren of herschrijven",
   "risk.act on GitHub": "Iets doen op GitHub",
   "risk.connect to another machine": "Verbinden met een andere computer",
-  "settings.installOcr": "Tekstherkenning installeren",
-  "daemon.listening": "Ik luister…"
+  "settings.installOcr": "Tekstherkenning installeren"
 }

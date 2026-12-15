@@ -28,6 +28,5 @@
   "risk.publish or rewrite git history": "Git geçmişini yayınla veya yeniden yaz",
   "risk.act on GitHub": "GitHub’da işlem yap",
   "risk.connect to another machine": "Başka bir makineye bağlan",
-  "settings.installOcr": "Metin tanımayı yükle",
-  "daemon.listening": "Dinliyorum…"
+  "settings.installOcr": "Metin tanımayı yükle"
 }
