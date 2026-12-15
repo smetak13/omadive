@@ -1,0 +1,231 @@
+import base64
+import json
+import os
+import sys
+
+from daemon.safety import command_risk
+
+SERVER_INFO = {"name": "omadive-desktop", "version": "0.1.0"}
+
+POINT = {
+    "x": {"type": "integer", "description": "X in pixels of the latest screenshot"},
+    "y": {"type": "integer", "description": "Y in pixels of the latest screenshot"},
+}
+
+
+def schema(properties=None, required=()):
+    return {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
+
+
+TOOLS = [
+    {
+        "name": "screenshot",
+        "description": "Capture the focused monitor. Coordinates for click and scroll refer to the latest screenshot.",
+        "inputSchema": schema(),
+    },
+    {
+        "name": "click",
+        "description": "Click at a point of the latest screenshot. Returns a new screenshot after the screen settles.",
+        "inputSchema": schema({
+            **POINT,
+            "button": {"type": "string", "enum": ["left", "right", "middle"]},
+            "count": {"type": "integer", "minimum": 1, "maximum": 3, "description": "2 for a double click"},
+        }, ["x", "y"]),
+    },
+    {
+        "name": "scroll",
+        "description": "Scroll at a point of the latest screenshot. Returns a new screenshot.",
+        "inputSchema": schema({
+            **POINT,
+            "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+            "amount": {"type": "integer", "minimum": 1, "maximum": 20},
+        }, ["x", "y", "direction"]),
+    },
+    {
+        "name": "type_text",
+        "description": "Type text into the focused window. Returns a new screenshot.",
+        "inputSchema": schema({"text": {"type": "string"}}, ["text"]),
+    },
+    {
+        "name": "press_keys",
+        "description": "Press a key combination such as 'ctrl+l', 'Return', 'super+space', 'alt+Tab'. Returns a new screenshot.",
+        "inputSchema": schema({"keys": {"type": "string"}}, ["keys"]),
+    },
+    {
+        "name": "launch_app",
+        "description": "Start a GUI application detached from Omadive, e.g. 'firefox' or 'nautilus ~/Downloads'. Returns a new screenshot.",
+        "inputSchema": schema({"command": {"type": "string"}}, ["command"]),
+    },
+    {
+        "name": "list_windows",
+        "description": "List open windows with their address, class, title and workspace.",
+        "inputSchema": schema(),
+    },
+    {
+        "name": "focus_window",
+        "description": "Focus a window by the address from list_windows. Returns a new screenshot.",
+        "inputSchema": schema({"address": {"type": "string"}}, ["address"]),
+    },
+    {
+        "name": "run_command",
+        "description": "Run a bash command and return its exit code and output. For quick non-interactive commands, not GUI apps. Commands that delete, install, change the system or act outside this computer wait for the user's spoken confirmation.",
+        "inputSchema": schema({"command": {"type": "string"}}, ["command"]),
+    },
+    {
+        "name": "ask_user",
+        "description": "Show a short question next to the orb and wait for the user's spoken answer. Use only when you cannot continue without the user.",
+        "inputSchema": schema({"question": {"type": "string"}}, ["question"]),
+    },
+    {
+        "name": "tell_user",
+        "description": "Show a short message next to the orb without waiting. Use only for an answer the user asked for or a problem you cannot solve.",
+        "inputSchema": schema({"message": {"type": "string"}}, ["message"]),
+    },
+    {
+        "name": "request_confirmation",
+        "description": "Ask the user to confirm an action by voice before you do it: spending money, sending or posting anything, deleting data, changing accounts or settings. Returns whether they approved.",
+        "inputSchema": schema({"action": {"type": "string", "description": "What exactly you will do, in one short sentence"}}, ["action"]),
+    },
+    {
+        "name": "remember",
+        "description": "Save a short note about how the user works, kept across sessions: which app they use for what, preferred websites, folders, tools. Never personal data, contacts, addresses, numbers or secrets.",
+        "inputSchema": schema({"note": {"type": "string", "description": "e.g. 'Email app: Omamail'"}}, ["note"]),
+    },
+    {
+        "name": "forget",
+        "description": "Remove remembered notes that contain the given text, when they are outdated or the user asks.",
+        "inputSchema": schema({"text": {"type": "string"}}, ["text"]),
+    },
+    {
+        "name": "close_omadive",
+        "description": "Close Omadive itself (the orb), when the user asks you to quit, close or turn yourself off.",
+        "inputSchema": schema(),
+    },
+]
+
+
+def text(value):
+    return {"type": "text", "text": value}
+
+
+def screenshot_content(capture):
+    frame, image = capture
+    return [
+        text(f"Screenshot {frame.image_width}x{frame.image_height} of {frame.monitor_name}."),
+        {"type": "image", "data": base64.b64encode(image).decode("ascii"), "mimeType": "image/jpeg"},
+    ]
+
+
+def confirmed(hub, action):
+    answer = hub.request({"op": "confirm", "action": action})
+    return answer.get("approved", False), answer.get("reply", "")
+
+
+def guarded(hub, command, run):
+    risk = command_risk(command)
+    if risk:
+        approved, reply = confirmed(hub, f"{risk[0].upper()}{risk[1:]}: {command}")
+        if not approved:
+            return [text(f"Not run: the user did not approve. They said: {reply!r}")]
+    return run()
+
+
+def call_tool(desktop, hub, memory, name, arguments):
+    if name == "screenshot":
+        return screenshot_content(desktop.screenshot())
+    if name == "ask_user":
+        reply = hub.request({"op": "ask", "question": arguments["question"]}).get("reply", "")
+        return [text(f"The user answered: {reply!r}" if reply else "The user did not answer.")]
+    if name == "tell_user":
+        hub.request({"op": "tell", "message": arguments["message"]})
+        return [text("Shown to the user.")]
+    if name == "request_confirmation":
+        approved, reply = confirmed(hub, arguments["action"])
+        return [text(f"{'The user approved' if approved else 'The user did not approve'}. They said: {reply!r}")]
+    if name == "remember":
+        memory.remember(arguments["note"])
+        return [text("Remembered.")]
+    if name == "forget":
+        return [text(f"Forgot {memory.forget(arguments['text'])} note(s).")]
+    if name == "close_omadive":
+        hub.request({"op": "quit"})
+        return [text("Omadive is closing.")]
+    if name == "list_windows":
+        return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
+    if name == "run_command":
+        return guarded(hub, arguments["command"], lambda: [text(desktop.run_command(arguments["command"]))])
+    if name == "launch_app":
+        def launch():
+            desktop.launch(arguments["command"])
+            return screenshot_content(desktop.settled_screenshot())
+        return guarded(hub, arguments["command"], launch)
+    if name == "click":
+        desktop.click(arguments["x"], arguments["y"], arguments.get("button", "left"), arguments.get("count", 1))
+    elif name == "scroll":
+        desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
+    elif name == "type_text":
+        desktop.type_text(arguments["text"])
+    elif name == "press_keys":
+        desktop.press_keys(arguments["keys"])
+    elif name == "focus_window":
+        desktop.focus_window(arguments["address"])
+    else:
+        raise ValueError(f"unknown tool: {name}")
+    return screenshot_content(desktop.settled_screenshot())
+
+
+def with_user_messages(hub, content):
+    messages = hub.request({"op": "inbox"}).get("messages", [])
+    if not messages:
+        return content
+    spoken = " / ".join(messages)
+    return [text(f"While you were working the user said: {spoken!r}. Take it into account now; it may change or replace the task."), *content]
+
+
+def handle_message(desktop, hub, memory, message):
+    method = message.get("method")
+    if "id" not in message:
+        return None
+    if method == "initialize":
+        result = {
+            "protocolVersion": message.get("params", {}).get("protocolVersion", "2025-06-18"),
+            "capabilities": {"tools": {}},
+            "serverInfo": SERVER_INFO,
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        params = message.get("params", {})
+        try:
+            result = {"content": with_user_messages(hub, call_tool(desktop, hub, memory, params.get("name"), params.get("arguments") or {}))}
+        except Exception as error:
+            result = {"content": [text(f"{type(error).__name__}: {error}")], "isError": True}
+    else:
+        return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": f"method not found: {method}"}}
+    return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+
+def main():
+    from pathlib import Path
+
+    from daemon.desktop import Desktop
+    from daemon.hub import HubClient
+    from daemon.memory import Memory
+    from daemon.pointer import VirtualPointer
+
+    desktop = Desktop(VirtualPointer())
+    hub = HubClient(os.environ.get("OMADIVE_HUB", ""))
+    memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        response = handle_message(desktop, hub, memory, json.loads(line))
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

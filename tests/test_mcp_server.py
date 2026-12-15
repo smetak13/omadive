@@ -1,0 +1,187 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from daemon.desktop import Frame
+from daemon.mcp_server import handle_message
+from daemon.memory import Memory
+
+
+class FakeDesktop:
+    def __init__(self):
+        self.calls = []
+        self.frame = Frame("eDP-2", 0, 0, 1440, 900, 1.0)
+
+    def screenshot(self):
+        return self.frame, b"jpeg-bytes"
+
+    settled_screenshot = screenshot
+
+    def click(self, x, y, button="left", count=1):
+        self.calls.append(("click", x, y, button, count))
+
+    def launch(self, command):
+        self.calls.append(("launch", command))
+
+    def run_command(self, command, timeout=60):
+        self.calls.append(("run", command))
+        return "exit code 0\nhello"
+
+
+class FakeHub:
+    def __init__(self, approve=True, reply="yes", messages=()):
+        self.approve = approve
+        self.reply = reply
+        self.messages = list(messages)
+        self.requests = []
+
+    def request(self, payload):
+        self.requests.append(payload)
+        if payload["op"] == "inbox":
+            messages, self.messages = self.messages, []
+            return {"messages": messages}
+        if payload["op"] == "confirm":
+            return {"approved": self.approve, "reply": self.reply}
+        if payload["op"] == "ask":
+            return {"reply": self.reply}
+        return {}
+
+
+class HandleMessageTest(unittest.TestCase):
+    def setUp(self):
+        self.desktop = FakeDesktop()
+        self.hub = FakeHub()
+        self.directory = tempfile.TemporaryDirectory()
+        self.memory = Memory(Path(self.directory.name) / "workflow.md")
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def call(self, name, arguments):
+        message = {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+        return handle_message(self.desktop, self.hub, self.memory, message)
+
+    def texts(self, response):
+        return [block["text"] for block in response["result"]["content"] if block["type"] == "text"]
+
+    def test_initialize_echoes_protocol_version_and_offers_tools(self):
+        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+
+        self.assertEqual(response["result"]["protocolVersion"], "2025-06-18")
+        self.assertIn("tools", response["result"]["capabilities"])
+
+    def test_notifications_get_no_response(self):
+        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+        self.assertIsNone(response)
+
+    def test_tools_list_names_every_tool(self):
+        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+        names = {tool["name"] for tool in response["result"]["tools"]}
+        expected = {"screenshot", "click", "type_text", "press_keys", "run_command", "launch_app", "list_windows", "ask_user", "tell_user", "request_confirmation", "remember", "forget", "close_omadive"}
+        self.assertTrue(expected <= names)
+
+    def test_click_acts_and_returns_a_fresh_screenshot(self):
+        response = self.call("click", {"x": 10, "y": 20})
+
+        self.assertEqual(self.desktop.calls, [("click", 10, 20, "left", 1)])
+        content = response["result"]["content"]
+        self.assertEqual(content[-1]["type"], "image")
+        self.assertEqual(content[-1]["mimeType"], "image/jpeg")
+
+    def test_command_output_comes_back_as_text(self):
+        response = self.call("run_command", {"command": "echo hello"})
+
+        self.assertEqual(self.texts(response), ["exit code 0\nhello"])
+
+    def test_failing_tool_reports_an_error_result(self):
+        self.desktop.click = lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("outside"))
+
+        response = self.call("click", {"x": 9999, "y": 0})
+
+        self.assertTrue(response["result"]["isError"])
+        self.assertIn("outside", self.texts(response)[0])
+
+    def test_unknown_method_is_a_json_rpc_error(self):
+        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
+
+        self.assertEqual(response["error"]["code"], -32601)
+
+    def test_risky_command_waits_for_the_users_confirmation(self):
+        self.call("run_command", {"command": "rm -rf ~/old"})
+
+        confirm = self.hub.requests[0]
+        self.assertEqual(confirm["op"], "confirm")
+        self.assertIn("rm -rf ~/old", confirm["action"])
+        self.assertEqual(self.desktop.calls, [("run", "rm -rf ~/old")])
+
+    def test_refused_risky_command_does_not_run(self):
+        self.hub = FakeHub(approve=False, reply="no, keep it")
+
+        response = self.call("run_command", {"command": "rm -rf ~/old"})
+
+        self.assertEqual(self.desktop.calls, [])
+        self.assertIn("no, keep it", self.texts(response)[0])
+
+    def test_risky_app_launch_needs_confirmation_too(self):
+        self.hub = FakeHub(approve=False, reply="no")
+
+        self.call("launch_app", {"command": "sudo gparted"})
+
+        self.assertEqual(self.desktop.calls, [])
+
+    def test_safe_command_runs_without_asking(self):
+        self.call("run_command", {"command": "ls"})
+
+        self.assertNotIn("confirm", [request["op"] for request in self.hub.requests])
+
+    def test_what_the_user_said_meanwhile_is_attached_to_the_result(self):
+        self.hub = FakeHub(messages=["use the blue one instead"])
+
+        response = self.call("click", {"x": 1, "y": 1})
+
+        self.assertTrue(any("use the blue one instead" in text for text in self.texts(response)))
+
+    def test_ask_user_returns_the_spoken_reply(self):
+        self.hub = FakeHub(reply="160 by 200")
+
+        response = self.call("ask_user", {"question": "Which size?"})
+
+        self.assertEqual(self.hub.requests[0], {"op": "ask", "question": "Which size?"})
+        self.assertIn("160 by 200", self.texts(response)[0])
+
+    def test_request_confirmation_reports_the_decision(self):
+        self.hub = FakeHub(approve=True, reply="do it")
+
+        response = self.call("request_confirmation", {"action": "Buy the mattress for 299 EUR"})
+
+        self.assertIn("approved", self.texts(response)[0])
+
+
+    def test_remember_saves_a_workflow_note(self):
+        self.call("remember", {"note": "Email app: Omamail"})
+
+        self.assertEqual(self.memory.notes(), ["Email app: Omamail"])
+
+    def test_refused_note_is_reported_as_an_error(self):
+        response = self.call("remember", {"note": "Wife's email is a@b.com"})
+
+        self.assertTrue(response["result"]["isError"])
+        self.assertEqual(self.memory.notes(), [])
+
+    def test_forget_removes_notes(self):
+        self.memory.remember("Email app: Omamail")
+
+        self.call("forget", {"text": "omamail"})
+
+        self.assertEqual(self.memory.notes(), [])
+
+    def test_close_omadive_asks_the_daemon_to_quit(self):
+        self.call("close_omadive", {})
+
+        self.assertIn({"op": "quit"}, self.hub.requests)
+
+
+if __name__ == "__main__":
+    unittest.main()

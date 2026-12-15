@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "smetak13.omadive",
+  "name": "Omadive",
+  "version": "0.1.0",
+  "author": "Simon Smejkal",
+  "description": "A floating orb you talk to. It sees your screen and operates your apps and terminal with Claude.",
+  "kinds": [
+    "bar-widget",
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "BarWidget.qml",
+    "overlay": "Omadive.qml"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/smetak13/omadive",
+  "barWidget": {
+    "displayName": "Omadive",
+    "description": "Show or hide the Omadive orb",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

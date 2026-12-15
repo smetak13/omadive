@@ -1,0 +1,27 @@
+import unittest
+
+from daemon.omadive import is_close_command, is_stop_command
+
+
+class IsStopCommandTest(unittest.TestCase):
+    def test_short_stop_phrases_stop_the_agent(self):
+        for text in ["Stop.", "stop it", "Cancel!", "Hold on", "Wait.", "Zastav", "Stop, stop."]:
+            self.assertTrue(is_stop_command(text), text)
+
+    def test_instructions_that_mention_stopping_are_not_stop_commands(self):
+        for text in ["Stop the music and open Spotify", "Cancel my order on Amazon", "Wait for the page to load and then click buy"]:
+            self.assertFalse(is_stop_command(text), text)
+
+
+class IsCloseCommandTest(unittest.TestCase):
+    def test_asking_omadive_to_close_itself(self):
+        for text in ["Close yourself.", "Okay, close yourself.", "Quit Omadive", "Turn yourself off", "Goodbye Omadive.", "Exit Omadive!"]:
+            self.assertTrue(is_close_command(text), text)
+
+    def test_closing_an_app_is_not_closing_omadive(self):
+        for text in ["Close this application.", "Quit Spotify", "Close the tab and turn off the music"]:
+            self.assertFalse(is_close_command(text), text)
+
+
+if __name__ == "__main__":
+    unittest.main()

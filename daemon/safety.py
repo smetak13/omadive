@@ -1,0 +1,56 @@
+import re
+
+COMMAND_START = r"(?:^|[\s;&|(`$])"
+SYSTEM_PATH = r"/(?:etc|usr|boot|var|opt|lib|lib64|bin|sbin|sys|proc|dev|root|srv)\b"
+
+RISKS = [
+    ("delete files", COMMAND_START + r"(?:rm|rmdir|shred|unlink|trash-put|trash)\b"),
+    ("delete files", r"\bfind\b.*\s-delete\b"),
+    ("delete files", r"\brsync\b.*--delete"),
+    ("run with administrator rights", COMMAND_START + r"(?:sudo|pkexec|doas|su)\b"),
+    ("modify system files", r">>?\s*(?!/dev/(?:null|stdout|stderr)\b)" + SYSTEM_PATH),
+    ("modify system files", COMMAND_START + r"(?:tee|cp|mv|install|ln|truncate|sed\s+-i)\b[^;&|]*\s" + SYSTEM_PATH),
+    ("change system services", r"\bsystemctl\b(?:\s+--\w+)*\s+(?!status|is-active|is-enabled|list-|show|cat)\w"),
+    ("install or remove software", r"\b(?:pacman|yay|paru)\s+-[A-Za-z]*[SRU]"),
+    ("install or remove software", r"\b(?:pip3?|pipx|npm|pnpm|bun|cargo|gem|flatpak|snap|uv)\s+(?:install|uninstall|remove|add|i)\b"),
+    ("install or remove software", r"\bomarchy-[\w-]*(?:install|remove|update|reinstall)\b"),
+    ("run a script from the internet", r"\b(?:curl|wget)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b"),
+    ("power off or restart the computer", COMMAND_START + r"(?:reboot|shutdown|poweroff|halt)\b"),
+    ("overwrite a disk", r"\bdd\b.*\bof="),
+    ("overwrite a disk", COMMAND_START + r"(?:mkfs(?:\.\w+)?|fdisk|parted|wipefs|sgdisk|cryptsetup)\b"),
+    ("change permissions recursively", r"\b(?:chmod|chown)\s+-\w*R"),
+    ("change scheduled jobs", COMMAND_START + r"crontab\b"),
+    ("kill processes", COMMAND_START + r"(?:kill|killall|pkill)\b"),
+    ("publish or rewrite git history", r"\bgit\s+(?:push|reset\s+--hard|clean\s+-\w*f|rebase|filter-branch)"),
+    ("act on GitHub", r"\bgh\s+(?:pr|issue|release|repo|gist)\s+(?:create|merge|delete|close|edit|comment|fork)"),
+    ("connect to another machine", COMMAND_START + r"(?:ssh|scp|sftp)\b"),
+]
+
+NO_PHRASES = ("no", "nope", "nah", "don't", "dont", "do not", "cancel", "stop", "wait", "ne", "nedělej", "zruš", "zastav", "nech to")
+NO_WORDS_HEARD_AS = {"now", "know"}
+YES_PHRASES = (
+    "yes", "yeah", "yep", "yup", "ya", "yea", "yeh", "sure", "ok", "okay", "i confirm", "confirm", "confirmed", "do it", "go ahead",
+    "go for it", "proceed", "approve", "approved", "ano", "jo", "jasně", "potvrzuji", "potvrzuju", "udělej to", "pokračuj",
+)
+
+
+def command_risk(command):
+    for reason, pattern in RISKS:
+        if re.search(pattern, command):
+            return reason
+    return None
+
+
+def _starts_with_phrase(text, phrases):
+    return any(re.match(re.escape(phrase) + r"(?:\W|$)", text) for phrase in phrases)
+
+
+def reply_intent(reply):
+    text = re.sub(r"^[\W_]+", "", reply.strip().lower())
+    if re.sub(r"\W", "", text) in NO_WORDS_HEARD_AS:
+        return "no"
+    if _starts_with_phrase(text, NO_PHRASES) or re.search(r"\b(?:don't|do not|nedělej)\b", text):
+        return "no"
+    if _starts_with_phrase(text, YES_PHRASES):
+        return "yes"
+    return "other"
