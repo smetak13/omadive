@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "ディスクを上書き",
   "risk.change permissions recursively": "権限を再帰的に変更",
   "risk.change scheduled jobs": "スケジュールされたジョブを変更",
-  "risk.kill processes": "プロセスを終了",
+  "risk.end the desktop session": "デスクトップのセッションを終了",
   "risk.publish or rewrite git history": "git の履歴を公開または書き換え",
   "risk.act on GitHub": "GitHub で操作",
   "risk.connect to another machine": "別のマシンに接続",
-  "settings.installOcr": "この言語の文字認識をインストール"
+  "settings.installOcr": "文字認識をインストール"
 }

@@ -64,6 +64,14 @@ class CommandRiskTest(unittest.TestCase):
         ]:
             self.assertSafe(command)
 
+    def test_closing_an_app_by_killing_it_is_safe(self):
+        for command in ["pkill spotify", "pkill -f obsidian", "killall firefox", "kill 4242", "kill -9 4242"]:
+            self.assertSafe(command)
+
+    def test_killing_the_desktop_session_is_risky(self):
+        for command in ["pkill Hyprland", "killall -9 quickshell", "pkill -u simon", "kill -9 -1", "pkill systemd", "kill 1"]:
+            self.assertRisky(command)
+
     def test_writing_to_a_device_is_still_risky(self):
         self.assertRisky("cat image.iso > /dev/sda")
 

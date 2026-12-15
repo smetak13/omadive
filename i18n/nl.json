@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Een schijf overschrijven",
   "risk.change permissions recursively": "Rechten recursief wijzigen",
   "risk.change scheduled jobs": "Geplande taken wijzigen",
-  "risk.kill processes": "Processen beëindigen",
+  "risk.end the desktop session": "De bureaubladsessie beëindigen",
   "risk.publish or rewrite git history": "Git-geschiedenis publiceren of herschrijven",
   "risk.act on GitHub": "Iets doen op GitHub",
   "risk.connect to another machine": "Verbinden met een andere computer",
-  "settings.installOcr": "Tekstherkenning voor deze taal installeren"
+  "settings.installOcr": "Tekstherkenning installeren"
 }

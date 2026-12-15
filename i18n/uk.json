@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Перезаписати диск",
   "risk.change permissions recursively": "Рекурсивно змінити права",
   "risk.change scheduled jobs": "Змінити заплановані завдання",
-  "risk.kill processes": "Завершити процеси",
+  "risk.end the desktop session": "Завершити сеанс робочого столу",
   "risk.publish or rewrite git history": "Опублікувати або переписати історію git",
   "risk.act on GitHub": "Виконати дію на GitHub",
   "risk.connect to another machine": "Підключитися до іншого комп’ютера",
-  "settings.installOcr": "Встановити розпізнавання тексту для цієї мови"
+  "settings.installOcr": "Встановити розпізнавання тексту"
 }

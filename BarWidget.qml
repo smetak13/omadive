@@ -45,6 +45,14 @@ BarWidget {
 
   Strings { id: strings }
 
+  HoverHandler { id: iconHover }
+
+  Timer {
+    running: root.settingsOpen && !popup.containsMouse && !iconHover.hovered
+    interval: 1500
+    onTriggered: root.close()
+  }
+
   Process {
     id: statusProcess
     command: ["python3", "-m", "daemon.setup", "status"]
@@ -72,9 +80,14 @@ BarWidget {
 
     onPressed: function(mouseButton) {
       if (!root.bar || !root.bar.shell) return
-      if (mouseButton === Qt.RightButton) {
-        root.settingsOpen = !root.settingsOpen
-        if (root.settingsOpen) root.refresh()
+      if (mouseButton === Qt.RightButton && root.settingsOpen) {
+        root.close()
+      } else if (mouseButton === Qt.RightButton) {
+        root.settingsOpen = true
+        root.refresh()
+      } else if (mouseButton === Qt.LeftButton && root.settingsOpen) {
+        root.close()
+        if (!root.orbShown) root.bar.shell.summon(root.moduleName, "{}")
       } else if (mouseButton === Qt.LeftButton) {
         root.bar.shell.toggle(root.moduleName, "{}")
       }
@@ -92,6 +105,7 @@ BarWidget {
   PopupCard {
     id: popup
     anchorItem: root
+    triggerMode: "hover"
     bar: root.bar
     owner: root
     open: root.settingsOpen
@@ -152,6 +166,9 @@ BarWidget {
           visible: !!root.setup && !root.setup.whisperInstalled
           text: strings.t("settings.installSpeech")
           bordered: true
+          foreground: Commons.Color.urgent
+          accent: Commons.Color.urgent
+          borderSpec: Border.flat(Commons.Color.urgent, 1)
           onClicked: root.runInTerminal("omarchy-pkg-add whisper-cpp")
         }
 
@@ -159,8 +176,13 @@ BarWidget {
 
         Button {
           visible: !!root.setup && root.setup.ocrPackage !== ""
+          width: parent.width
+          leftAlign: true
           text: strings.t("settings.installOcr")
           bordered: true
+          foreground: Commons.Color.urgent
+          accent: Commons.Color.urgent
+          borderSpec: Border.flat(Commons.Color.urgent, 1)
           onClicked: root.runInTerminal("omarchy-pkg-add " + root.setup.ocrPackage)
         }
 

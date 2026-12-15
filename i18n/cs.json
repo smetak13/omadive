@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Přepsat disk",
   "risk.change permissions recursively": "Rekurzivně změnit oprávnění",
   "risk.change scheduled jobs": "Změnit plánované úlohy",
-  "risk.kill processes": "Ukončit procesy",
+  "risk.end the desktop session": "Ukončit relaci plochy",
   "risk.publish or rewrite git history": "Publikovat nebo přepsat historii gitu",
   "risk.act on GitHub": "Provést akci na GitHubu",
   "risk.connect to another machine": "Připojit se k jinému počítači",
-  "settings.installOcr": "Nainstalovat rozpoznávání textu pro tento jazyk"
+  "settings.installOcr": "Nainstalovat rozpoznávání textu"
 }

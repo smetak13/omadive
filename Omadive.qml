@@ -189,7 +189,7 @@ Item {
   PanelWindow {
     id: surface
 
-    visible: root.opened
+    visible: true
     screen: {
       var screens = Quickshell.screens
       for (var i = 0; i < screens.length; i++)
@@ -204,7 +204,7 @@ Item {
     WlrLayershell.keyboardFocus: root.typing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     mask: Region {
-      item: orb
+      item: root.opened ? orb : null
       Region { item: root.bubbleShown ? bubble : null }
     }
 
@@ -213,6 +213,7 @@ Item {
 
     Item {
       id: orb
+      visible: root.opened
       width: root.orbSize
       height: root.orbSize
       x: surface.clampX(saved.x >= 0 ? saved.x : surface.width - root.orbSize - root.margin)

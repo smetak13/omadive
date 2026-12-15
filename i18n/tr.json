@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Bir diskin üzerine yaz",
   "risk.change permissions recursively": "İzinleri özyinelemeli değiştir",
   "risk.change scheduled jobs": "Zamanlanmış işleri değiştir",
-  "risk.kill processes": "Süreçleri sonlandır",
+  "risk.end the desktop session": "Masaüstü oturumunu sonlandır",
   "risk.publish or rewrite git history": "Git geçmişini yayınla veya yeniden yaz",
   "risk.act on GitHub": "GitHub’da işlem yap",
   "risk.connect to another machine": "Başka bir makineye bağlan",
-  "settings.installOcr": "Bu dil için metin tanımayı yükle"
+  "settings.installOcr": "Metin tanımayı yükle"
 }

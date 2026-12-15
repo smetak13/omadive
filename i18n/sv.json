@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Skriva över en disk",
   "risk.change permissions recursively": "Ändra behörigheter rekursivt",
   "risk.change scheduled jobs": "Ändra schemalagda jobb",
-  "risk.kill processes": "Avsluta processer",
+  "risk.end the desktop session": "Avsluta skrivbordssessionen",
   "risk.publish or rewrite git history": "Publicera eller skriva om git-historiken",
   "risk.act on GitHub": "Göra något på GitHub",
   "risk.connect to another machine": "Ansluta till en annan dator",
-  "settings.installOcr": "Installera textigenkänning för det här språket"
+  "settings.installOcr": "Installera textigenkänning"
 }

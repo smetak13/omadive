@@ -1,6 +1,7 @@
 import re
 
 COMMAND_START = r"(?:^|[\s;&|(`$])"
+SESSION_PROCESSES = r"(?i:hyprland|quickshell|qs|systemd|sddm|uwsm|dbus|pipewire|wireplumber|xdg-desktop-portal\S*|login|Xwayland)\b"
 SYSTEM_PATH = r"/(?:etc|usr|boot|var|opt|lib|lib64|bin|sbin|sys|proc|dev|root|srv)\b"
 
 RISKS = [
@@ -20,7 +21,8 @@ RISKS = [
     ("overwrite a disk", COMMAND_START + r"(?:mkfs(?:\.\w+)?|fdisk|parted|wipefs|sgdisk|cryptsetup)\b"),
     ("change permissions recursively", r"\b(?:chmod|chown)\s+-\w*R"),
     ("change scheduled jobs", COMMAND_START + r"crontab\b"),
-    ("kill processes", COMMAND_START + r"(?:kill|killall|pkill)\b"),
+    ("end the desktop session", COMMAND_START + r"(?:killall|pkill)\b[^;&|]*\s(?:-u\b|-?" + SESSION_PROCESSES + r")"),
+    ("end the desktop session", COMMAND_START + r"kill\b[^;&|]*\s-?1\b"),
     ("publish or rewrite git history", r"\bgit\s+(?:push|reset\s+--hard|clean\s+-\w*f|rebase|filter-branch)"),
     ("act on GitHub", r"\bgh\s+(?:pr|issue|release|repo|gist)\s+(?:create|merge|delete|close|edit|comment|fork)"),
     ("connect to another machine", COMMAND_START + r"(?:ssh|scp|sftp)\b"),

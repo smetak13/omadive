@@ -24,9 +24,9 @@
   "risk.overwrite a disk": "Sobrescribir un disco",
   "risk.change permissions recursively": "Cambiar permisos de forma recursiva",
   "risk.change scheduled jobs": "Cambiar tareas programadas",
-  "risk.kill processes": "Terminar procesos",
+  "risk.end the desktop session": "Terminar la sesión del escritorio",
   "risk.publish or rewrite git history": "Publicar o reescribir el historial de git",
   "risk.act on GitHub": "Actuar en GitHub",
   "risk.connect to another machine": "Conectarse a otra máquina",
-  "settings.installOcr": "Instalar reconocimiento de texto para este idioma"
+  "settings.installOcr": "Instalar reconocimiento de texto"
 }

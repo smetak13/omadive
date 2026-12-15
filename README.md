@@ -11,7 +11,7 @@ A floating orb for the Omarchy shell that you talk to. It sees your screen and o
 - The agent works silently. The bubble appears only for a question (`ask_user`), an answer or a problem (`tell_user`), or a confirmation; questions and confirmations also play a chime. You answer out loud.
 - It keeps short workflow notes ("Email app: Omamail") in `memory/workflow.md` in the plugin folder and reads them at the start of each session. Notes with email addresses, long numbers or secrets are refused. Edit or delete the file freely.
 - "Close yourself" (or asking it to turn off or quit Omadive) hides the orb.
-- Risky shell commands (deleting, sudo, system files, installing, power, disks, git push, ssh, …) and file writes outside your home folder and `/tmp` are held by `daemon/safety.py` until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model.
+- Risky shell commands (deleting, sudo, system files, installing, power, disks, killing the desktop session, git push, ssh, …) and file writes outside your home folder and `/tmp` are held by `daemon/safety.py` until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model. Closing an app is not risky: the agent closes its windows with Super + W, as you would.
 - The daemon and the MCP server talk over a Unix socket (`daemon/hub.py`).
 - Clicks go through a virtual mouse on `/dev/uinput`, the cursor moves with Hyprland's Lua dispatcher `hl.dsp.cursor.move`, typing and keys go through `wtype`.
 
@@ -29,7 +29,7 @@ omarchy plugin add https://github.com/smetak13/omadive --enable
 omarchy bar put smetak13.omadive --section right
 ```
 
-Right-click the sparkle in the bar for settings. It shows which providers are signed in, greys out the others and offers to install or sign in to them in a terminal (`omarchy-install-ai-cli`, `claude auth login`, `codex login`). It also offers to install `whisper-cpp` when it is missing. On first start Omadive picks the provider you are signed in to, and downloads the speech model (Whisper small, 190 MB, checked against its SHA-256) to `~/.local/share/omadive/`.
+Right-click the sparkle in the bar for settings; it closes when the pointer leaves it, or with another click on the sparkle (a left click also opens the orb). It shows which providers are signed in, greys out the others and offers to install or sign in to them in a terminal (`omarchy-install-ai-cli`, `claude auth login`, `codex login`). It also offers to install `whisper-cpp` when it is missing. On first start Omadive picks the provider you are signed in to, and downloads the speech model (Whisper small, 190 MB, checked against its SHA-256) to `~/.local/share/omadive/`.
 
 ## Use
 
