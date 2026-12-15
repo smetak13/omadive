@@ -1,7 +1,7 @@
 import threading
 import unittest
 
-from daemon.jobs import Jobs
+from daemon.jobs import Jobs, program_name
 
 
 class JobsTest(unittest.TestCase):
@@ -33,9 +33,32 @@ class JobsTest(unittest.TestCase):
         self.assertIn("exit code 3", status)
         self.assertIn("half", status)
 
+    def test_running_jobs_are_listed_with_program_and_label_until_they_finish(self):
+        job_id = self.jobs.start("cd /tmp && sleep 0.3", label="trim and export")
+
+        running = self.jobs.running()
+        self.done.wait(5)
+
+        self.assertEqual([(job["id"], job["program"], job["label"]) for job in running], [(job_id, "sleep", "trim and export")])
+        self.assertIsInstance(running[0]["started"], float)
+        self.assertEqual(self.jobs.running(), [])
+
     def test_unknown_job_is_an_error(self):
         with self.assertRaises(KeyError):
             self.jobs.status(99)
+
+
+class ProgramNameTest(unittest.TestCase):
+    def test_names_the_program_that_does_the_work(self):
+        cases = {
+            "ffmpeg -i a.mp4 b.mp4": "ffmpeg",
+            "cd ~/Videos && ffmpeg -i a.mp4 b.mp4": "ffmpeg",
+            "nice -n 10 /usr/bin/yt-dlp https://example.com": "yt-dlp",
+            "FOO=1 python3 render.py": "python3",
+            "sudo pacman -Syu": "pacman",
+        }
+        for command, program in cases.items():
+            self.assertEqual(program_name(command), program, command)
 
 
 if __name__ == "__main__":

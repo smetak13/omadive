@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from daemon.desktop import Frame
-from daemon.mcp_server import handle_message
+from daemon.mcp_server import HubJobs, handle_message
 from daemon.memory import Memory
 
 
@@ -61,9 +61,11 @@ class FakeDesktop:
 class FakeJobs:
     def __init__(self):
         self.started = []
+        self.labels = []
 
-    def start(self, command):
+    def start(self, command, label=""):
         self.started.append(command)
+        self.labels.append(label)
         return len(self.started)
 
     def status(self, job_id):
@@ -304,6 +306,11 @@ class HandleMessageTest(unittest.TestCase):
         self.assertEqual(self.jobs.started, ["ffmpeg -i a.mp4 b.mp4"])
         self.assertIn("job 1", self.texts(response)[0])
 
+    def test_a_background_job_keeps_its_label_for_the_user(self):
+        self.call("run_command", {"command": "ffmpeg -i a.mp4 b.mp4", "background": True, "label": "trim and export"})
+
+        self.assertEqual(self.jobs.labels, ["trim and export"])
+
     def test_risky_background_command_still_needs_confirmation(self):
         self.hub.approve = False
 
@@ -348,3 +355,29 @@ class HandleMessageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StubHub:
+    def __init__(self, answer):
+        self.answer = answer
+        self.requests = []
+
+    def request(self, payload):
+        self.requests.append(payload)
+        return self.answer
+
+
+class HubJobsTest(unittest.TestCase):
+    def test_jobs_are_started_by_the_daemon(self):
+        hub = StubHub({"id": 4})
+
+        job_id = HubJobs(hub).start("ffmpeg -i a b", "trim")
+
+        self.assertEqual(job_id, 4)
+        self.assertEqual(hub.requests, [{"op": "start_job", "command": "ffmpeg -i a b", "label": "trim"}])
+
+    def test_job_status_comes_from_the_daemon(self):
+        hub = StubHub({"status": "job 4: running"})
+
+        self.assertEqual(HubJobs(hub).status(4), "job 4: running")
+        self.assertEqual(hub.requests, [{"op": "job_status", "id": 4}])

@@ -138,7 +138,11 @@ TOOLS = [
     {
         "name": "run_command",
         "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes, even after your turn ended. Not for GUI apps. Commands that delete, install, change the system or act outside this computer wait for the user's spoken confirmation.",
-        "inputSchema": schema({"command": {"type": "string"}, "background": {"type": "boolean"}}, ["command"]),
+        "inputSchema": schema({
+            "command": {"type": "string"},
+            "background": {"type": "boolean"},
+            "label": {"type": "string", "description": "For background jobs: a few words in the user's language about what it does, shown next to the orb while it runs"},
+        }, ["command"]),
     },
     {
         "name": "wait_for_change",
@@ -272,6 +276,17 @@ def act(desktop, name, arguments):
         desktop.press_keys(arguments["keys"])
 
 
+class HubJobs:
+    def __init__(self, hub):
+        self.hub = hub
+
+    def start(self, command, label=""):
+        return self.hub.request({"op": "start_job", "command": command, "label": label})["id"]
+
+    def status(self, job_id):
+        return self.hub.request({"op": "job_status", "id": job_id})["status"]
+
+
 def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "screenshot":
         return screenshot_content(desktop.screenshot())
@@ -303,7 +318,7 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "list_windows":
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
     if name == "run_command" and arguments.get("background"):
-        return guarded(hub, arguments["command"], lambda: [text(f"Started job {jobs.start(arguments['command'])}. You will be told when it finishes.")])
+        return guarded(hub, arguments["command"], lambda: [text(f"Started job {jobs.start(arguments['command'], arguments.get('label', ''))}. You will be told when it finishes.")])
     if name == "run_command" and sleeps_too_long(arguments["command"]):
         return [text(SLEEP_REFUSED)]
     if name == "run_command":
@@ -400,7 +415,6 @@ def main():
 
     from daemon.desktop import Desktop, ocr_languages
     from daemon.hub import HubClient
-    from daemon.jobs import Jobs
     from daemon.memory import Memory
     from daemon.pointer import VirtualPointer
     from daemon.setup import installed_ocr_codes, read_config
@@ -408,7 +422,7 @@ def main():
     desktop = Desktop(VirtualPointer(), ocr_language=ocr_languages(read_config().get("language", "en"), installed_ocr_codes()))
     hub = HubClient(os.environ.get("OMADIVE_HUB", ""))
     memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
-    jobs = Jobs(lambda job: hub.request({"op": "job_done", **job}))
+    jobs = HubJobs(hub)
     for line in sys.stdin:
         if not line.strip():
             continue

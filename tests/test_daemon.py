@@ -168,3 +168,45 @@ class VoiceLevelTest(unittest.TestCase):
         daemon.on_listener_event(("level", 0.42))
 
         self.assertIn({"type": "level", "value": 0.42}, daemon.sent)
+
+
+class FakeJobs:
+    def __init__(self):
+        self.started = []
+
+    def start(self, command, label=""):
+        self.started.append((command, label))
+        return 7
+
+    def status(self, job_id):
+        return f"job {job_id}: running"
+
+    def running(self):
+        return [{"id": 7, "program": "ffmpeg", "label": "trim", "started": 100.0}]
+
+
+class BackgroundJobsTest(unittest.TestCase):
+    def test_starting_a_job_shows_it_on_the_orb(self):
+        daemon = busy_daemon("trim the video")
+        daemon.jobs = FakeJobs()
+
+        answer = daemon.respond({"op": "start_job", "command": "ffmpeg -i a b", "label": "trim"})
+
+        self.assertEqual(answer, {"id": 7})
+        self.assertEqual(daemon.jobs.started, [("ffmpeg -i a b", "trim")])
+        self.assertIn({"type": "jobs", "jobs": [{"id": 7, "program": "ffmpeg", "label": "trim", "started": 100.0}]}, daemon.sent)
+
+    def test_job_status_is_answered_by_the_daemon(self):
+        daemon = busy_daemon("trim the video")
+        daemon.jobs = FakeJobs()
+
+        self.assertEqual(daemon.respond({"op": "job_status", "id": 7}), {"status": "job 7: running"})
+
+    def test_a_finished_job_updates_the_orb_and_tells_the_agent(self):
+        daemon = busy_daemon("trim the video")
+        daemon.jobs = FakeJobs()
+
+        daemon.on_job_done({"id": 7, "command": "ffmpeg -i a b", "code": 0, "output": "done"})
+
+        self.assertEqual(daemon.sent[0]["type"], "jobs")
+        self.assertIn("job 7", daemon.notices[0])

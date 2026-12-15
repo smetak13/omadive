@@ -15,6 +15,7 @@ from daemon.apps import update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop
 from daemon.hub import HubServer
+from daemon.jobs import Jobs
 from daemon.listener import Listener
 from daemon.memory import Memory
 from daemon.safety import reply_intent
@@ -145,6 +146,7 @@ class Daemon:
         self.whisper = Whisper(config["whisper_model"], config["language"])
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
+        self.jobs = Jobs(self.on_job_done)
         self.agent = self._make_agent()
 
     def _make_agent(self):
@@ -309,6 +311,13 @@ class Daemon:
         compact = json.dumps(event["input"], ensure_ascii=False, separators=(",", ":"))
         self.recent_actions = (self.recent_actions + [f"{event['tool']} {compact}"])[-RECENT_ACTIONS:]
 
+    def on_job_done(self, job):
+        self._send_jobs()
+        self.on_notice(job_notice(job))
+
+    def _send_jobs(self):
+        self.send({"type": "jobs", "jobs": self.jobs.running()})
+
     def _log_usage(self, event):
         with open(STATE_DIR / "usage.jsonl", "a") as log:
             entry = {"time": time.time(), "backend": self.config["backend"], "model": self.config["model"], **event}
@@ -334,9 +343,12 @@ class Daemon:
         if op == "escalate":
             threading.Timer(ESCALATE_DELAY_SECONDS, self._escalate).start()
             return {}
-        if op == "job_done":
-            self.on_notice(job_notice(request))
-            return {}
+        if op == "start_job":
+            job_id = self.jobs.start(request["command"], request.get("label", ""))
+            self._send_jobs()
+            return {"id": job_id}
+        if op == "job_status":
+            return {"status": self.jobs.status(request["id"])}
         if op == "quit":
             with self.lock:
                 self._quit_locked()
