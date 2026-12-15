@@ -201,9 +201,11 @@ Item {
   readonly property var busyArea: {
     var pad = root.jobs.length > 0 ? root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap + jobClock.height : root.orbSize / 2
     var left = orb.x - pad, top = orb.y - pad, right = orb.x + orb.width + pad, bottom = orb.y + orb.height + pad
-    if (bubble.visible) {
-      left = Math.min(left, bubble.x); top = Math.min(top, bubble.y)
-      right = Math.max(right, bubble.x + bubble.width); bottom = Math.max(bottom, bubble.y + bubble.height)
+    var extras = [bubble, activityCard]
+    for (var i = 0; i < extras.length; i++) {
+      if (!extras[i].visible) continue
+      left = Math.min(left, extras[i].x); top = Math.min(top, extras[i].y)
+      right = Math.max(right, extras[i].x + extras[i].width); bottom = Math.max(bottom, extras[i].y + extras[i].height)
     }
     return { monitor: root.screenName, x: Math.round(left), y: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
   }
