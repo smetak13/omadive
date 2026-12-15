@@ -217,6 +217,19 @@ class SettledScreenshotTest(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 0.5)
 
 
+class FreshSessionClickTest(unittest.TestCase):
+    def test_a_click_without_an_earlier_screenshot_uses_the_focused_monitor(self):
+        monitors = [{"name": "HDMI-A-1", "x": 2880, "y": 0, "width": 1920, "height": 1080, "scale": 1, "focused": True, "transform": 0}]
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.hyprctl_json", return_value=monitors), \
+                mock.patch("daemon.desktop.hyprctl_dispatch") as dispatch, \
+                mock.patch("daemon.desktop.time.sleep"):
+            desktop.click(640, 360)
+
+        dispatch.assert_called_once_with("hl.dsp.cursor.move({x=3840,y=540})")
+
+
 class RegionTest(unittest.TestCase):
     def test_region_maps_to_global_logical_geometry(self):
         frame = Frame("eDP-2", 100, 0, 720, 450, 0.5)

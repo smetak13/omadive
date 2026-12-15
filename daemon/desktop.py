@@ -277,7 +277,7 @@ class Desktop:
 
     def _global_point(self, x, y):
         if self.frame is None:
-            raise ValueError("take a screenshot first, coordinates refer to the latest screenshot")
+            self.frame = Frame.for_monitor(focused_monitor(hyprctl_json("monitors")), self.max_width)
         return self.frame.to_global(x, y)
 
     def move(self, x, y):
