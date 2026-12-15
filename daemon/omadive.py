@@ -2,6 +2,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -38,7 +39,11 @@ DEFAULTS = {
 }
 REPLY_TIMEOUT_SECONDS = 300
 ESCALATE_DELAY_SECONDS = 0.2
-CONTEXT_BUDGET = 30000
+CONTEXT_BUDGET = 50000
+CONVERSATION_LINES = 12
+CONVERSATION_LINE_CHARS = 300
+NO_RESPONSE = "No response requested."
+SESSION_NAME = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\.jsonl)?")
 RECENT_ACTIONS = 12
 SCREEN_ACTIONS = {"click", "drag", "scroll", "type_text", "press_keys", "do_actions", "launch_app", "focus_window", "show_workspace", "close_window", "move_window"}
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
@@ -62,6 +67,25 @@ def fresh_session_note(request, actions):
         f"Your last actions, oldest first: {'; '.join(actions) or 'none'}.\n"
         "Look at the screen and continue from how things are now, without redoing finished steps."
     )
+
+
+def conversation_note(lines):
+    if not lines:
+        return ""
+    return "Conversation so far, oldest first:\n" + "".join(f"- {line}\n" for line in lines) + "\n"
+
+
+def transcript_directories():
+    folder = re.sub(r"[/.]", "-", str(STATE_DIR))
+    return [Path.home() / ".claude" / "projects" / folder, Path(f"/tmp/claude-{os.getuid()}") / folder]
+
+
+def remove_older_transcripts(directory, before):
+    if not directory.exists():
+        return
+    for path in directory.iterdir():
+        if SESSION_NAME.fullmatch(path.name) and path.stat().st_mtime < before:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
 
 
 def earlier_request_note(request, told):
@@ -147,11 +171,18 @@ class Daemon:
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
         self.jobs = Jobs(self.on_job_done)
+        self.started_at = time.time()
+        self.conversation = []
+        self.memory = Memory(MEMORY_PATH)
+        rules = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
+        self.instructions = "\n\n".join(part for part in [rules, update_catalog(APPS_PATH)] if part)
         self.agent = self._make_agent()
 
+    def _system_prompt(self):
+        return "\n\n".join(part for part in [self.instructions, self.memory.as_prompt()] if part)
+
     def _make_agent(self):
-        instructions = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
-        system_prompt = "\n\n".join(part for part in [instructions, Memory(MEMORY_PATH).as_prompt(), update_catalog(APPS_PATH)] if part)
+        system_prompt = self._system_prompt()
         if self.config["backend"] == "codex":
             return CodexAgent(
                 executable=find("codex") or "codex",
@@ -227,6 +258,7 @@ class Daemon:
 
     def on_utterance(self, text):
         self.send({"type": "heard", "text": text})
+        self._log("User", text)
         with self.lock:
             if self.waiter is not None:
                 self.waiter.put(text)
@@ -257,14 +289,14 @@ class Daemon:
         self.agent.send(f"You now have more effort. Do the whole task from the start: {self.request}")
 
     def _continue_in_fresh_session(self):
-        self.agent.reset()
-        self._send_with_screen(fresh_session_note(self.request, self.recent_actions))
+        self.agent.reset(self._system_prompt())
+        self._send_with_screen(conversation_note(self.conversation) + fresh_session_note(self.request, self.recent_actions))
 
     def _start_turn(self, text):
         if self.context_tokens > CONTEXT_BUDGET:
-            self.agent.reset()
+            self.agent.reset(self._system_prompt())
             self.context_tokens = 0
-            text = earlier_request_note(self.request, self.last_told) + text
+            text = conversation_note(self.conversation[:-1]) + earlier_request_note(self.request, self.last_told) + text
         self.request = text
         self.recent_actions = []
         self.work("working")
@@ -282,6 +314,8 @@ class Daemon:
     def on_agent_event(self, event):
         if event["type"] == "say":
             self.last_said = event["text"]
+            if event["text"].strip() != NO_RESPONSE:
+                self._log("You", event["text"])
         elif event["type"] == "context":
             self.context_tokens = event["tokens"]
         elif event["type"] in ("action", "error"):
@@ -305,9 +339,15 @@ class Daemon:
             else:
                 self.work("idle")
 
+    def _log(self, speaker, text):
+        line = f"{speaker}: {' '.join(text.split())[:CONVERSATION_LINE_CHARS]}"
+        if not self.conversation or self.conversation[-1] != line:
+            self.conversation = (self.conversation + [line])[-CONVERSATION_LINES:]
+
     def _note_action(self, event):
         if event["tool"] in ("tell_user", "ask_user"):
             self.last_told = event["input"].get("message") or event["input"].get("question", "")
+            self._log("You", self.last_told)
         compact = json.dumps(event["input"], ensure_ascii=False, separators=(",", ":"))
         self.recent_actions = (self.recent_actions + [f"{event['tool']} {compact}"])[-RECENT_ACTIONS:]
 
@@ -466,6 +506,9 @@ class Daemon:
             self.hub.close()
             (RUNTIME_DIR / f"mcp-{os.getpid()}.json").unlink(missing_ok=True)
             self.whisper.close()
+            self.memory.remove_unused_scripts()
+            for directory in transcript_directories():
+                remove_older_transcripts(directory, self.started_at)
 
 
 def main():

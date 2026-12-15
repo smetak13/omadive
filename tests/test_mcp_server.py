@@ -232,6 +232,11 @@ class HandleMessageTest(unittest.TestCase):
         self.assertIn("approved", self.texts(response)[0])
 
 
+    def test_remember_can_save_the_exact_script(self):
+        self.call("remember", {"note": "Video effect: slow zoom", "script": "ffmpeg -vf zoompan"})
+
+        self.assertIn("(script: ", self.memory.notes()[0])
+
     def test_remember_saves_a_workflow_note(self):
         self.call("remember", {"note": "Email app: Omamail"})
 

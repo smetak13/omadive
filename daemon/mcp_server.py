@@ -206,7 +206,10 @@ TOOLS = [
     {
         "name": "remember",
         "description": "Save a short note about how the user works, kept across sessions: which app they use for what, preferred websites, folders, tools. Never personal data, contacts, addresses, numbers or secrets.",
-        "inputSchema": schema({"note": {"type": "string", "description": "e.g. 'Email app: Omamail'"}}, ["note"]),
+        "inputSchema": schema({
+            "note": {"type": "string", "description": "e.g. 'Email app: Omamail'"},
+            "script": {"type": "string", "description": "For an effect, conversion or command the user wants to reuse: the exact working command or script, saved to a file the note points to"},
+        }, ["note"]),
     },
     {
         "name": "forget",
@@ -300,7 +303,7 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         approved, reply = confirmed(hub, arguments["action"])
         return [text(f"{'The user approved' if approved else 'The user did not approve'}. They said: {reply!r}")]
     if name == "remember":
-        memory.remember(arguments["note"])
+        memory.remember(arguments["note"], arguments.get("script", ""))
         return [text("Remembered.")]
     if name == "forget":
         return [text(f"Forgot {memory.forget(arguments['text'])} note(s).")]

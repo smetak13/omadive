@@ -1,8 +1,11 @@
+import os
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from daemon.omadive import CONTEXT_BUDGET, Daemon, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import CONTEXT_BUDGET, Daemon, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -56,8 +59,17 @@ class FakeAgent:
     def send(self, text, image=None):
         self.calls.append(("send", text))
 
-    def reset(self):
+    def reset(self, system_prompt):
         self.calls.append(("reset",))
+        self.system_prompt = system_prompt
+
+
+class FakeMemory:
+    def __init__(self):
+        self.prompt = ""
+
+    def as_prompt(self):
+        return self.prompt
 
 
 class FakeDesktop:
@@ -78,6 +90,9 @@ def busy_daemon(request):
     daemon.context_tokens = 0
     daemon.recent_actions = []
     daemon.last_told = ""
+    daemon.conversation = []
+    daemon.instructions = "Instructions"
+    daemon.memory = FakeMemory()
     daemon.agent = FakeAgent()
     daemon.desktop = FakeDesktop()
     daemon.sent = []
@@ -210,3 +225,69 @@ class BackgroundJobsTest(unittest.TestCase):
 
         self.assertEqual(daemon.sent[0]["type"], "jobs")
         self.assertIn("job 7", daemon.notices[0])
+
+
+class ConversationAcrossFreshSessionsTest(unittest.TestCase):
+    def over_budget(self, daemon):
+        daemon.on_agent_event({"type": "context", "tokens": CONTEXT_BUDGET + 1})
+
+    def test_a_fresh_session_for_a_new_request_gets_the_conversation_so_far(self):
+        daemon = busy_daemon("")
+        daemon.busy = False
+        daemon.on_utterance("add an interesting effect")
+        daemon.on_agent_event({"type": "action", "tool": "tell_user", "input": {"message": "Added a slow zoom"}})
+        daemon.busy = False
+        daemon.on_utterance("record five seconds of the screen")
+        daemon.on_agent_event({"type": "say", "text": "Saved as screen_004133.mp4"})
+        daemon.busy = False
+        self.over_budget(daemon)
+
+        daemon.on_utterance("apply that effect to it")
+
+        sent = daemon.agent.calls[-1][1]
+        self.assertIn("add an interesting effect", sent)
+        self.assertIn("Added a slow zoom", sent)
+        self.assertIn("record five seconds of the screen", sent)
+        self.assertIn("Saved as screen_004133.mp4", sent)
+
+    def test_a_fresh_session_in_the_middle_of_a_task_gets_the_conversation_so_far(self):
+        daemon = busy_daemon("")
+        daemon.busy = False
+        daemon.on_utterance("add an interesting effect")
+        daemon.on_agent_event({"type": "action", "tool": "tell_user", "input": {"message": "Added a slow zoom"}})
+        self.over_budget(daemon)
+
+        with mock.patch("daemon.omadive.threading.Timer", RunNow):
+            daemon.respond({"op": "inbox"})
+
+        sent = daemon.agent.calls[-1][1]
+        self.assertIn("Added a slow zoom", sent)
+
+    def test_a_fresh_session_sees_notes_saved_during_this_run(self):
+        daemon = busy_daemon("")
+        daemon.busy = False
+        self.over_budget(daemon)
+        daemon.memory.prompt = "- Video effect: slow zoom"
+
+        daemon.on_utterance("apply that effect")
+
+        self.assertIn("Instructions", daemon.agent.system_prompt)
+        self.assertIn("- Video effect: slow zoom", daemon.agent.system_prompt)
+
+
+class TranscriptCleanupTest(unittest.TestCase):
+    OLD = "0b8f2d3e-1111-4222-8333-944455556666"
+    CURRENT = "51cffa88-0924-4314-b8fd-085e885e5b7e"
+
+    def test_sessions_from_earlier_runs_are_removed_and_everything_else_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for name in (f"{self.OLD}.jsonl", self.OLD, "notes.md"):
+                path = folder / name
+                path.mkdir() if name == self.OLD else path.write_text("{}")
+                os.utime(path, (1000, 1000))
+            (folder / f"{self.CURRENT}.jsonl").write_text("{}")
+
+            remove_older_transcripts(folder, 2000)
+
+            self.assertEqual(sorted(path.name for path in folder.iterdir()), [f"{self.CURRENT}.jsonl", "notes.md"])

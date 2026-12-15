@@ -111,6 +111,7 @@ class CodexAgent:
         if process and process.poll() is None:
             process.kill()
 
-    def reset(self):
+    def reset(self, system_prompt):
         self.stop()
+        self.system_prompt = system_prompt
         self.thread_id = None

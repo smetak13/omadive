@@ -24,6 +24,24 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(Memory(self.path).notes(), ["Email app: Omamail"])
         self.assertIn("- Email app: Omamail", self.path.read_text())
 
+    def test_a_note_can_keep_the_exact_script_next_to_it(self):
+        self.memory.remember("Video effect: slow zoom", script="ffmpeg -i \"$1\" -vf zoompan out.mp4")
+
+        note = self.memory.notes()[0]
+        script = Path(note.split("(script: ")[1].rstrip(")"))
+        self.assertTrue(note.startswith("Video effect: slow zoom"))
+        self.assertIn("zoompan", script.read_text())
+
+    def test_scripts_of_forgotten_notes_are_removed_when_cleaning_up(self):
+        self.memory.remember("Video effect: slow zoom", script="ffmpeg -vf zoompan")
+        self.memory.remember("Photo effect: grain", script="magick -noise")
+        self.memory.forget("slow zoom")
+
+        self.memory.remove_unused_scripts()
+
+        scripts = [path.read_text() for path in (self.path.parent / "recipes").iterdir()]
+        self.assertEqual(scripts, ["magick -noise"])
+
     def test_the_same_note_is_stored_once(self):
         self.memory.remember("Email app: Omamail")
         self.memory.remember("email app: omamail")

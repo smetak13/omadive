@@ -136,6 +136,7 @@ class ClaudeAgent:
             self.effort = effort
             self.stop()
 
-    def reset(self):
+    def reset(self, system_prompt):
         self.stop()
+        self.system_prompt = system_prompt
         self.session_id = None

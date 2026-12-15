@@ -23,7 +23,11 @@ class Memory:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(HEADER + "".join(f"- {note}\n" for note in notes))
 
-    def remember(self, note):
+    @property
+    def scripts(self):
+        return self.path.parent / "recipes"
+
+    def remember(self, note, script=""):
         note = " ".join(note.split())
         if not note:
             raise ValueError("empty note")
@@ -37,6 +41,11 @@ class Memory:
             return
         if len(notes) >= MAX_NOTES:
             raise ValueError("memory is full; forget an outdated note first")
+        if script:
+            self.scripts.mkdir(parents=True, exist_ok=True)
+            path = self.scripts / (re.sub(r"[^a-z0-9]+", "-", note.lower()).strip("-")[:40] + ".sh")
+            path.write_text(script)
+            note = f"{note} (script: {path})"
         self._write(notes + [note])
 
     def forget(self, text):
@@ -44,6 +53,14 @@ class Memory:
         kept = [note for note in notes if text.lower() not in note.lower()]
         self._write(kept)
         return len(notes) - len(kept)
+
+    def remove_unused_scripts(self):
+        if not self.scripts.exists():
+            return
+        notes = "\n".join(self.notes())
+        for path in self.scripts.iterdir():
+            if str(path) not in notes:
+                path.unlink()
 
     def as_prompt(self):
         notes = self.notes()
