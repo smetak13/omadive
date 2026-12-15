@@ -63,6 +63,14 @@ class SegmenterTest(unittest.TestCase):
 
         self.assertEqual(events, [])
 
+    def test_normal_speech_on_a_quiet_low_gain_microphone_is_heard(self):
+        segmenter = Segmenter()
+        feed(segmenter, [frame(21)] * 100)
+
+        events = feed(segmenter, [frame(280)] * 30 + [frame(21)] * 40)
+
+        self.assertEqual([event[0] for event in events], ["start", "utterance"])
+
     def test_very_long_speech_is_cut(self):
         events = feed(self.segmenter, [frame(5000)] * 1200)
 
