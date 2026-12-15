@@ -259,6 +259,10 @@ class Desktop:
         return self.frame, image
 
     def settled_screenshot(self):
+        self.settle()
+        return self.screenshot()
+
+    def settle(self):
         time.sleep(FIRST_LOOK_SECONDS)
         target, origin = self._capture_args(None)
         ignore = self._orb_ignore_box(origin)
@@ -270,7 +274,6 @@ class Desktop:
             if change_ratio(previous, latest, ignore) <= CHANGE_THRESHOLD:
                 break
             previous = latest
-        return self.screenshot()
 
     def _global_point(self, x, y):
         if self.frame is None:

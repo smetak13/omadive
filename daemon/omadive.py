@@ -29,7 +29,7 @@ RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive"
 DEFAULTS = {
     "backend": "",
     "model": "",
-    "effort": "medium",
+    "effort": "low",
     "language": "en",
     "whisper_model": "",
 }

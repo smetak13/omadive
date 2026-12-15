@@ -48,6 +48,33 @@ TOOLS = [
         }, ["x", "y", "direction"]),
     },
     {
+        "name": "do_actions",
+        "description": "Do several clicks, drags, scrolls, typing and key presses in a row, waiting for the screen to settle between them, and return one screenshot at the end. All coordinates refer to the latest screenshot, so use it when you already know every step from what you see, e.g. several moves in a game or filling a form.",
+        "inputSchema": schema({
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "enum": ["click", "drag", "scroll", "type_text", "press_keys"]},
+                        **POINT,
+                        "to_x": {"type": "integer"},
+                        "to_y": {"type": "integer"},
+                        "button": {"type": "string", "enum": ["left", "right", "middle"]},
+                        "count": {"type": "integer", "minimum": 1, "maximum": 3},
+                        "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+                        "amount": {"type": "integer", "minimum": 1, "maximum": 20},
+                        "text": {"type": "string"},
+                        "keys": {"type": "string"},
+                    },
+                    "required": ["action"],
+                },
+            },
+        }, ["steps"]),
+    },
+    {
         "name": "type_text",
         "description": "Type text into the focused window. Returns a new screenshot.",
         "inputSchema": schema({"text": {"type": "string"}}, ["text"]),
@@ -196,6 +223,22 @@ def guarded(hub, command, run, risk=None):
     return run()
 
 
+STEP_ACTIONS = ("click", "drag", "scroll", "type_text", "press_keys")
+
+
+def act(desktop, name, arguments):
+    if name == "drag":
+        desktop.drag(arguments["x"], arguments["y"], arguments["to_x"], arguments["to_y"])
+    elif name == "click":
+        desktop.click(arguments["x"], arguments["y"], arguments.get("button", "left"), arguments.get("count", 1))
+    elif name == "scroll":
+        desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
+    elif name == "type_text":
+        desktop.type_text(arguments["text"])
+    elif name == "press_keys":
+        desktop.press_keys(arguments["keys"])
+
+
 def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "screenshot":
         return screenshot_content(desktop.screenshot())
@@ -253,16 +296,16 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
             desktop.launch(arguments["command"])
             return screenshot_content(desktop.settled_screenshot())
         return guarded(hub, arguments["command"], launch)
-    if name == "drag":
-        desktop.drag(arguments["x"], arguments["y"], arguments["to_x"], arguments["to_y"])
-    elif name == "click":
-        desktop.click(arguments["x"], arguments["y"], arguments.get("button", "left"), arguments.get("count", 1))
-    elif name == "scroll":
-        desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
-    elif name == "type_text":
-        desktop.type_text(arguments["text"])
-    elif name == "press_keys":
-        desktop.press_keys(arguments["keys"])
+    if name == "do_actions":
+        for index, step in enumerate(arguments["steps"]):
+            if index:
+                desktop.settle()
+            if step.get("action") not in STEP_ACTIONS:
+                raise ValueError(f"unknown step action: {step.get('action')}")
+            act(desktop, step["action"], step)
+        return screenshot_content(desktop.settled_screenshot())
+    if name in STEP_ACTIONS:
+        act(desktop, name, arguments)
     elif name == "focus_window":
         desktop.focus_window(arguments["address"])
     elif name == "move_window":

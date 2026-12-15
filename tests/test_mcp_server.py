@@ -17,6 +17,9 @@ class FakeDesktop:
 
     settled_screenshot = screenshot
 
+    def settle(self):
+        self.calls.append(("settle",))
+
     def click(self, x, y, button="left", count=1):
         self.calls.append(("click", x, y, button, count))
 
@@ -236,6 +239,15 @@ class HandleMessageTest(unittest.TestCase):
 
         self.assertIn({"op": "quit"}, self.hub.requests)
 
+
+    def test_do_actions_runs_the_steps_in_order_and_returns_one_screenshot(self):
+        steps = [{"action": "click", "x": 66, "y": 273}, {"action": "drag", "x": 180, "y": 273, "to_x": 408, "to_y": 520}]
+
+        response = self.call("do_actions", {"steps": steps})
+
+        self.assertEqual(self.desktop.calls, [("click", 66, 273, "left", 1), ("settle",), ("drag", 180, 273, 408, 520)])
+        images = [block for block in response["result"]["content"] if block["type"] == "image"]
+        self.assertEqual(len(images), 1)
 
     def test_drag_moves_from_one_point_to_another(self):
         self.call("drag", {"x": 10, "y": 20, "to_x": 300, "to_y": 40})
