@@ -28,5 +28,7 @@
   "risk.publish or rewrite git history": "Publicera eller skriva om git-historiken",
   "risk.act on GitHub": "Göra något på GitHub",
   "risk.connect to another machine": "Ansluta till en annan dator",
-  "settings.installOcr": "Installera textigenkänning"
+  "settings.installOcr": "Installera textigenkänning",
+  "card.now": "Nu",
+  "card.running": "Pågår"
 }

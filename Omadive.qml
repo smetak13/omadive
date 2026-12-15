@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -24,6 +25,9 @@ Item {
   property string screenName: ""
   property string drawMonitor: ""
   property real level: 0
+  property var jobs: []
+  property real now: Date.now() / 1000
+  property string status: ""
   property real breathe: 1
   property var drawMarks: []
 
@@ -37,6 +41,23 @@ Item {
   readonly property color accent: Commons.Color.accent
   readonly property color surfaceColor: Commons.Color.popups.background
   readonly property color textColor: Commons.Color.popups.text
+  readonly property var ringColors: [Commons.Color.accent, Commons.Color.urgent, Commons.Color.warning, Commons.Color.foreground, Commons.Color.muted]
+  readonly property int maxRings: 5
+  readonly property int ringGap: Style.space(6)
+  readonly property int ringWidth: Math.max(2, Style.space(2))
+  readonly property int ringInset: Style.space(7)
+  readonly property real longestJob: {
+    var longest = 0
+    for (var i = 0; i < root.jobs.length; i++) longest = Math.max(longest, root.now - root.jobs[i].started)
+    return longest
+  }
+
+  function clock(seconds) {
+    var whole = Math.max(0, Math.floor(seconds))
+    var minutes = Math.floor(whole / 60)
+    var rest = whole % 60
+    return minutes + ":" + (rest < 10 ? "0" : "") + rest
+  }
 
   Strings { id: strings }
 
@@ -102,8 +123,12 @@ Item {
     try { event = JSON.parse(line) } catch (e) { return }
     if (event.type === "level") root.level = event.value
     else if (event.type === "mic") { root.mic = event.value; if (event.value === "off") root.level = 0 }
-    else if (event.type === "work") root.work = event.value
-    else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
+    else if (event.type === "jobs") root.jobs = event.jobs || []
+    else if (event.type === "work") { root.work = event.value; if (event.value === "idle" && root.jobs.length === 0) root.status = "" }
+    else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") {
+      if (event.type === "tell") root.status = event.text
+      root.showBubble(event.type, event.text)
+    }
     else if (event.type === "clear") root.clearBubble()
     else if (event.type === "quit") root.dismiss()
     else if (event.type === "draw") { root.drawMonitor = event.monitor || root.drawMonitor; root.drawMarks = event.marks || [] }
@@ -142,6 +167,14 @@ Item {
   }
 
   Timer {
+    running: root.jobs.length > 0
+    interval: 1000
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.now = Date.now() / 1000
+  }
+
+  Timer {
     id: bubbleTimer
     interval: 10000
     onTriggered: root.clearBubble()
@@ -166,7 +199,7 @@ Item {
   }
 
   readonly property var busyArea: {
-    var pad = root.orbSize / 2
+    var pad = root.jobs.length > 0 ? root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap + jobClock.height : root.orbSize / 2
     var left = orb.x - pad, top = orb.y - pad, right = orb.x + orb.width + pad, bottom = orb.y + orb.height + pad
     if (bubble.visible) {
       left = Math.min(left, bubble.x); top = Math.min(top, bubble.y)
@@ -206,6 +239,61 @@ Item {
     wrapMode: Text.Wrap
   }
 
+  component SectionTitle: PlainText {
+    opacity: 0.65
+    font.pixelSize: Style.font.bodySmall
+    font.capitalization: Font.AllUppercase
+    font.letterSpacing: 1
+  }
+
+  component JobList: Column {
+    spacing: Style.space(4)
+
+    Repeater {
+      model: root.jobs
+
+      Item {
+        id: jobRow
+        required property var modelData
+        required property int index
+        width: parent.width
+        height: Math.max(jobName.implicitHeight, jobTime.implicitHeight)
+
+        Rectangle {
+          id: chip
+          width: Style.space(8)
+          height: width
+          anchors.verticalCenter: parent.verticalCenter
+          color: root.ringColors[Math.min(jobRow.index, root.maxRings - 1)]
+          opacity: jobRow.index < root.maxRings ? 1 : 0.4
+        }
+
+        PlainText {
+          id: jobName
+          anchors.left: chip.right
+          anchors.leftMargin: Style.space(8)
+          anchors.right: jobTime.left
+          anchors.rightMargin: Style.space(12)
+          anchors.verticalCenter: parent.verticalCenter
+          wrapMode: Text.NoWrap
+          elide: Text.ElideRight
+          font.pixelSize: Style.font.body
+          text: jobRow.modelData.program + (jobRow.modelData.label ? " \u00b7 " + jobRow.modelData.label : "")
+        }
+
+        PlainText {
+          id: jobTime
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          wrapMode: Text.NoWrap
+          opacity: 0.65
+          font.pixelSize: Style.font.body
+          text: root.clock(root.now - jobRow.modelData.started)
+        }
+      }
+    }
+  }
+
   PanelWindow {
     id: surface
 
@@ -243,6 +331,67 @@ Item {
       height: root.orbSize
       x: surface.homeX()
       y: surface.homeY()
+
+      Repeater {
+        model: root.jobs.slice(0, root.maxRings)
+
+        Item {
+          id: ring
+          required property int index
+          readonly property real radius: root.orbSize / 2 + root.ringInset + (Math.min(root.jobs.length, root.maxRings) - 1 - index) * root.ringGap
+          readonly property color tint: root.ringColors[index]
+          anchors.centerIn: parent
+          width: radius * 2 + root.ringWidth
+          height: width
+          opacity: 0
+          Component.onCompleted: opacity = 1
+          Behavior on opacity { NumberAnimation { duration: Style.duration(300) } }
+
+          Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+              strokeColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+              strokeWidth: root.ringWidth
+              fillColor: "transparent"
+              PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: ring.radius; radiusY: ring.radius; startAngle: 0; sweepAngle: 360 }
+            }
+          }
+
+          Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            NumberAnimation on rotation { from: 0; to: 360; duration: 7000 + ring.index * 1900; loops: Animation.Infinite; running: root.opened }
+            ShapePath {
+              strokeColor: ring.tint
+              strokeWidth: root.ringWidth
+              fillColor: "transparent"
+              capStyle: ShapePath.RoundCap
+              PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: ring.radius; radiusY: ring.radius; startAngle: ring.index * 72; sweepAngle: 210 - ring.index * 25 }
+            }
+          }
+        }
+      }
+
+      Rectangle {
+        id: jobClock
+        readonly property real reach: root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap
+        readonly property bool below: orb.y + orb.height / 2 + reach + height < surface.height
+        visible: root.jobs.length > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: below ? orb.height / 2 + reach - Style.space(10) : orb.height / 2 - reach - height + Style.space(10)
+        width: clockText.implicitWidth + Style.space(12)
+        height: clockText.implicitHeight + Style.space(4)
+        color: Qt.rgba(root.surfaceColor.r, root.surfaceColor.g, root.surfaceColor.b, 0.85)
+
+        PlainText {
+          id: clockText
+          anchors.centerIn: parent
+          wrapMode: Text.NoWrap
+          font.pixelSize: Style.font.body
+          text: root.clock(root.longestJob) + (root.jobs.length > root.maxRings ? "  +" + (root.jobs.length - root.maxRings) : "")
+        }
+      }
 
       Rectangle {
         id: glow
@@ -331,6 +480,7 @@ Item {
       MouseArea {
         id: orbMouse
         anchors.fill: parent
+        hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         drag.target: orb
@@ -359,6 +509,63 @@ Item {
           if (button === Qt.LeftButton) root.toggleMute()
           else if (button === Qt.RightButton) root.typing = !root.typing
           else if (button === Qt.MiddleButton) root.dismiss()
+        }
+      }
+    }
+
+    Rectangle {
+      id: activityCard
+
+      readonly property bool onLeft: orb.x + orb.width / 2 > surface.width / 2
+      property int padding: Style.space(14)
+
+      visible: root.opened && orbMouse.containsMouse && !orbMouse.pressed && !root.bubbleShown
+        && (root.jobs.length > 0 || (root.work === "working" && root.status !== ""))
+      width: Style.space(340)
+      height: cardColumn.implicitHeight + padding * 2
+      x: Math.max(0, Math.min(surface.width - width, onLeft ? orb.x - width - Style.space(40) : orb.x + orb.width + Style.space(40)))
+      y: Math.max(0, Math.min(surface.height - height, orb.y + orb.height / 2 - height / 2))
+      radius: Style.cornerRadius
+      color: root.surfaceColor
+      border.color: Commons.Color.popups.border
+      border.width: Math.max(1, Style.space(2))
+
+      Column {
+        id: cardColumn
+        x: activityCard.padding
+        y: activityCard.padding
+        width: activityCard.width - activityCard.padding * 2
+        spacing: Style.space(6)
+
+        SectionTitle {
+          visible: root.status !== ""
+          width: parent.width
+          text: strings.t("card.now")
+        }
+
+        PlainText {
+          visible: root.status !== ""
+          width: parent.width
+          font.pixelSize: Style.font.body
+          text: root.status
+        }
+
+        Rectangle {
+          visible: root.status !== "" && root.jobs.length > 0
+          width: parent.width
+          height: 1
+          color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+        }
+
+        SectionTitle {
+          visible: root.jobs.length > 0
+          width: parent.width
+          text: strings.t("card.running") + " \u00b7 " + root.jobs.length
+        }
+
+        JobList {
+          visible: root.jobs.length > 0
+          width: parent.width
         }
       }
     }
@@ -411,6 +618,25 @@ Item {
           visible: text !== ""
           text: root.bubbleText
           font.pixelSize: Style.font.title
+        }
+
+        Rectangle {
+          visible: bubbleJobs.visible
+          width: parent.width
+          height: 1
+          color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+        }
+
+        SectionTitle {
+          visible: bubbleJobs.visible
+          width: parent.width
+          text: strings.t("card.running") + " \u00b7 " + root.jobs.length
+        }
+
+        JobList {
+          id: bubbleJobs
+          visible: root.bubbleKind === "tell" && root.jobs.length > 0
+          width: parent.width
         }
 
         PlainText {

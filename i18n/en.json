@@ -30,5 +30,7 @@
   "risk.publish or rewrite git history": "Publish or rewrite git history",
   "risk.act on GitHub": "Act on GitHub",
   "risk.connect to another machine": "Connect to another machine",
-  "settings.installOcr": "Install text recognition"
+  "settings.installOcr": "Install text recognition",
+  "card.now": "Now",
+  "card.running": "Running"
 }

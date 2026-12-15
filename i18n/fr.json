@@ -28,5 +28,7 @@
   "risk.publish or rewrite git history": "Publier ou réécrire l’historique git",
   "risk.act on GitHub": "Agir sur GitHub",
   "risk.connect to another machine": "Se connecter à une autre machine",
-  "settings.installOcr": "Installer la lecture de texte"
+  "settings.installOcr": "Installer la lecture de texte",
+  "card.now": "Maintenant",
+  "card.running": "En cours"
 }

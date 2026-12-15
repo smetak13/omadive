@@ -28,5 +28,7 @@
   "risk.publish or rewrite git history": "git の履歴を公開または書き換え",
   "risk.act on GitHub": "GitHub で操作",
   "risk.connect to another machine": "別のマシンに接続",
-  "settings.installOcr": "文字認識をインストール"
+  "settings.installOcr": "文字認識をインストール",
+  "card.now": "現在",
+  "card.running": "実行中"
 }
