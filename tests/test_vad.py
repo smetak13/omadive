@@ -71,6 +71,19 @@ class SegmenterTest(unittest.TestCase):
 
         self.assertEqual([event[0] for event in events], ["start", "utterance"])
 
+    def test_loudness_is_near_zero_in_silence_and_rises_with_the_voice(self):
+        segmenter = Segmenter()
+        feed(segmenter, [frame(21)] * 100)
+        silent = segmenter.loudness()
+
+        feed(segmenter, [frame(280)] * 5)
+        speaking = segmenter.loudness()
+        feed(segmenter, [frame(5000)] * 5)
+
+        self.assertLess(silent, 0.1)
+        self.assertGreater(speaking, 0.3)
+        self.assertEqual(segmenter.loudness(), 1)
+
     def test_very_long_speech_is_cut(self):
         events = feed(self.segmenter, [frame(5000)] * 1200)
 

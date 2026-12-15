@@ -15,6 +15,7 @@ PREROLL_MS = 300
 MIN_SPEECH_MS = 150
 MAX_UTTERANCE_MS = 30000
 FLOOR_ADAPTATION = 0.03
+LOUDNESS_SPAN = 4
 
 
 def rms(frame):
@@ -31,12 +32,17 @@ class Segmenter:
         self.audio = []
         self.voiced = 0
         self.silent_run = 0
+        self.level = 0
 
     def threshold(self):
         return max(MIN_LEVEL, self.floor * START_RATIO)
 
+    def loudness(self):
+        return min(1, self.level / (self.threshold() * LOUDNESS_SPAN))
+
     def feed(self, frame):
         level = rms(frame)
+        self.level = level
         if self.floor is None:
             self.floor = level
         if self.speaking:

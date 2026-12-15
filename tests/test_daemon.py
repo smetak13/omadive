@@ -178,3 +178,12 @@ class ListeningHintTest(unittest.TestCase):
         daemon.set_muted(False)
 
         self.assertIn({"type": "hint", "text": "Poslouchám…"}, daemon.sent)
+
+
+class VoiceLevelTest(unittest.TestCase):
+    def test_the_voice_level_is_passed_to_the_orb(self):
+        daemon = busy_daemon("")
+
+        daemon.on_listener_event(("level", 0.42))
+
+        self.assertIn({"type": "level", "value": 0.42}, daemon.sent)

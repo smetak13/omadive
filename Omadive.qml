@@ -23,6 +23,8 @@ Item {
   property bool typing: false
   property string screenName: ""
   property string drawMonitor: ""
+  property real level: 0
+  property real breathe: 1
   property var drawMarks: []
 
   readonly property string moduleName: "smetak13.omadive"
@@ -37,6 +39,15 @@ Item {
   readonly property color textColor: Commons.Color.popups.text
 
   Strings { id: strings }
+
+  Behavior on level { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+  SequentialAnimation on breathe {
+    running: root.opened && !root.muted
+    loops: Animation.Infinite
+    NumberAnimation { from: 0.82; to: 1; duration: 1400; easing.type: Easing.InOutSine }
+    NumberAnimation { from: 1; to: 0.82; duration: 1400; easing.type: Easing.InOutSine }
+  }
 
   function open(payloadJson) {
     if (root.opened) return
@@ -90,7 +101,8 @@ Item {
   function handleEvent(line) {
     var event
     try { event = JSON.parse(line) } catch (e) { return }
-    if (event.type === "mic") root.mic = event.value
+    if (event.type === "level") root.level = event.value
+    else if (event.type === "mic") { root.mic = event.value; if (event.value === "off") root.level = 0 }
     else if (event.type === "work") root.work = event.value
     else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
     else if (event.type === "hint" && root.bubbleKind === "") root.showBubble("hint", event.text)
@@ -233,6 +245,18 @@ Item {
       height: root.orbSize
       x: surface.homeX()
       y: surface.homeY()
+
+      Rectangle {
+        id: glow
+        anchors.centerIn: parent
+        width: parent.width
+        height: parent.height
+        radius: width / 2
+        visible: root.opened && !root.muted && !root.waiting && root.mic !== "off"
+        color: root.accent
+        opacity: 0.14 + root.level * 0.36
+        scale: root.breathe + root.level * 0.6
+      }
 
       Rectangle {
         id: pulse

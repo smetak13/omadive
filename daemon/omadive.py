@@ -194,7 +194,9 @@ class Daemon:
         self.send({"type": "work", "value": value})
 
     def on_listener_event(self, event):
-        if event[0] == "start":
+        if event[0] == "level":
+            self.send({"type": "level", "value": event[1]})
+        elif event[0] == "start":
             self.mic("hearing")
         elif event[0] == "discard":
             self.mic("idle")
