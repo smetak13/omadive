@@ -11,6 +11,7 @@ import wave
 from pathlib import Path
 
 from daemon.agent import ClaudeAgent
+from daemon.apps import update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop
 from daemon.hub import HubServer
@@ -24,6 +25,7 @@ from daemon.vad import RATE
 
 REPO = Path(__file__).resolve().parent.parent
 MEMORY_PATH = REPO / "memory" / "workflow.md"
+APPS_PATH = REPO / "memory" / "apps.md"
 STATE_DIR = Path.home() / ".local" / "state" / "omadive"
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive"
 DEFAULTS = {
@@ -146,7 +148,7 @@ class Daemon:
 
     def _make_agent(self):
         instructions = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
-        system_prompt = "\n\n".join(part for part in [instructions, Memory(MEMORY_PATH).as_prompt()] if part)
+        system_prompt = "\n\n".join(part for part in [instructions, Memory(MEMORY_PATH).as_prompt(), update_catalog(APPS_PATH)] if part)
         if self.config["backend"] == "codex":
             return CodexAgent(
                 executable=find("codex") or "codex",
