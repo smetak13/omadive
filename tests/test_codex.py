@@ -63,5 +63,11 @@ class CodexCommandTest(unittest.TestCase):
         self.assertIn('mcp_servers.omadive.env={PYTHONPATH="/repo", OMADIVE_HUB="/run/hub.sock"}', command)
 
 
+    def test_reasoning_effort_is_passed_on(self):
+        command = codex_command("codex", "", "python3", "/repo", "/hub", "hi", effort="medium")
+
+        self.assertIn('model_reasoning_effort="medium"', command)
+
+
 if __name__ == "__main__":
     unittest.main()

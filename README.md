@@ -7,11 +7,11 @@ A floating orb for the Omarchy shell that you talk to. It sees your screen and o
 - `Omadive.qml` draws the orb and a speech bubble on an overlay layer above every window. Only the orb and the bubble take input; the rest of the screen stays click-through.
 - `daemon/omadive.py` is started by the orb. It listens all the time while the orb is shown: `pw-record` feeds a voice activity detector (`daemon/vad.py`), each utterance goes to a local `whisper-server`, and noise and typical Whisper hallucinations are dropped.
 - What you say starts a task, or, while a task runs, is handed to the agent with its next tool result, so you can correct or extend the task mid-way. "Stop" or "cancel" on its own stops it.
-- The agent is the `claude` CLI (default) or `codex exec`, with built-in tools off and one MCP server, `daemon/mcp_server.py`, that gives it the desktop: screenshot, click, scroll, type, keys, apps, windows, shell commands. Each new request carries a screenshot, and every action returns a fresh one once the screen settles.
+- The agent is the `claude` CLI (default) or `codex exec`, with built-in tools off and one MCP server, `daemon/mcp_server.py`, that gives it the desktop: screenshot, click, drag, scroll, type, keys, apps, windows, shell commands (long ones as background jobs that report back when they finish), and reading, writing and editing files. Each new request carries a screenshot, and every action returns a fresh one once the screen settles.
 - The agent works silently. The bubble appears only for a question (`ask_user`), an answer or a problem (`tell_user`), or a confirmation; questions and confirmations also play a chime. You answer out loud.
 - It keeps short workflow notes ("Email app: Omamail") in `memory/workflow.md` in the plugin folder and reads them at the start of each session. Notes with email addresses, long numbers or secrets are refused. Edit or delete the file freely.
 - "Close yourself" (or asking it to turn off or quit Omadive) hides the orb.
-- Risky shell commands (deleting, sudo, system files, installing, power, disks, git push, ssh, …) are held by `daemon/safety.py` until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model.
+- Risky shell commands (deleting, sudo, system files, installing, power, disks, git push, ssh, …) and file writes outside your home folder and `/tmp` are held by `daemon/safety.py` until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model.
 - The daemon and the MCP server talk over a Unix socket (`daemon/hub.py`).
 - Clicks go through a virtual mouse on `/dev/uinput`, the cursor moves with Hyprland's Lua dispatcher `hl.dsp.cursor.move`, typing and keys go through `wtype`.
 
@@ -42,7 +42,7 @@ Right-click the sparkle in the bar for settings. It shows which providers are si
 
 The bar's right-click menu sets the provider and the language. Omadive listens, answers, asks for confirmation and shows its own text (settings, hints, errors) in that language, independently of Omarchy's language: English, Czech, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Swedish, Turkish, Ukrainian, Russian, Japanese, Korean or Chinese. These are languages Whisper small recognises well and that have spoken yes and no words for confirmations.
 
-Everything is stored in `~/.config/omadive/config.json`, which also takes `model` (default `sonnet` for Claude, Codex's own default otherwise), `effort` (default `low`) and `whisper_model` (a path to another ggml Whisper model). Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
+Everything is stored in `~/.config/omadive/config.json`, which also takes `model` (default `sonnet` for Claude, Codex's own default otherwise), `effort` (default `medium`; for a complex task the agent asks for one level more and resumes its session at it) and `whisper_model` (a path to another ggml Whisper model). Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
 
 ## Development
 

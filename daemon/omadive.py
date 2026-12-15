@@ -29,11 +29,13 @@ RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive"
 DEFAULTS = {
     "backend": "",
     "model": "",
-    "effort": "low",
+    "effort": "medium",
     "language": "en",
     "whisper_model": "",
 }
 REPLY_TIMEOUT_SECONDS = 300
+ESCALATE_DELAY_SECONDS = 0.2
+EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
 HALLUCINATIONS = {"thank you", "thanks", "thanks for watching", "thank you for watching", "thank you very much", "you", "bye", "děkuji", "děkuji za pozornost"}
@@ -41,6 +43,14 @@ CLOSE_VERB = re.compile(r"\b(?:close|quit|exit|off|shut down|hide|goodbye|bye)\b
 CLOSE_TARGET = re.compile(r"\b(?:yourself|omadive)\b")
 MAX_CLOSE_COMMAND_WORDS = 6
 STOP_PHRASES = {"stop", "stop it", "stop stop", "cancel", "cancel it", "wait", "hold on", "zastav", "stůj", "stop omadive"}
+
+
+def higher_effort(effort):
+    return EFFORT_LEVELS[min(EFFORT_LEVELS.index(effort) + 1, len(EFFORT_LEVELS) - 1)]
+
+
+def job_notice(job):
+    return f"Background job {job['id']} ({job['command']}) finished with exit code {job['code']}. End of its output:\n{job['output']}\nCheck the result and continue the task it belongs to; tell the user only what they need."
 
 
 def play_attention_sound():
@@ -93,6 +103,8 @@ class Daemon:
         self.muted = False
         self.ready_to_listen = False
         self.inbox = []
+        self.notices = []
+        self.request = ""
         self.waiter = None
         self.last_said = ""
         RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
@@ -111,6 +123,7 @@ class Daemon:
             return CodexAgent(
                 executable=find("codex") or "codex",
                 model=self.config["model"],
+                effort=self.config["effort"],
                 python=sys.executable,
                 repo=str(REPO),
                 hub_path=self.hub.path,
@@ -195,7 +208,21 @@ class Daemon:
             self.busy = True
         self._start_turn(text)
 
+    def on_notice(self, text):
+        with self.lock:
+            if self.busy:
+                self.notices.append(text)
+                return
+            self.busy = True
+        self._start_turn(text)
+
+    def _escalate(self):
+        self.agent.stop()
+        self.agent.set_effort(higher_effort(self.config["effort"]))
+        self.agent.send(f"You now have more effort. Do the whole task from the start: {self.request}")
+
     def _start_turn(self, text):
+        self.request = text
         self.work("working")
         self.last_said = ""
         try:
@@ -212,11 +239,13 @@ class Daemon:
             self.send(event)
         elif event["type"] == "done":
             self._log_usage(event)
+            self.agent.set_effort(self.config["effort"])
             if self.last_said.rstrip().endswith("?"):
                 self.send({"type": "tell", "text": self.last_said})
             with self.lock:
-                follow_up = " / ".join(self.inbox)
+                follow_up = "\n\n".join(self.notices + ([f"The user said: {' / '.join(self.inbox)}"] if self.inbox else []))
                 self.inbox = []
+                self.notices = []
                 self.busy = bool(follow_up)
             if follow_up:
                 self._start_turn(follow_up)
@@ -236,6 +265,12 @@ class Daemon:
             return {"messages": messages}
         if op == "tell":
             self.send({"type": "tell", "text": request.get("message", "")})
+            return {}
+        if op == "escalate":
+            threading.Timer(ESCALATE_DELAY_SECONDS, self._escalate).start()
+            return {}
+        if op == "job_done":
+            self.on_notice(job_notice(request))
             return {}
         if op == "quit":
             with self.lock:

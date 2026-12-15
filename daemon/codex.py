@@ -29,7 +29,7 @@ def codex_events(line):
     return []
 
 
-def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=None, image_path=None):
+def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=None, image_path=None, effort=None):
     command = [
         executable, "exec",
         "--json",
@@ -43,6 +43,8 @@ def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=N
     ]
     if model:
         command += ["--model", model]
+    if effort:
+        command += ["-c", f'model_reasoning_effort="{effort}"']
     if image_path:
         command += ["--image", image_path]
     if thread_id:
@@ -51,9 +53,10 @@ def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=N
 
 
 class CodexAgent:
-    def __init__(self, executable, model, python, repo, hub_path, system_prompt, workdir, emit):
+    def __init__(self, executable, model, effort, python, repo, hub_path, system_prompt, workdir, emit):
         self.executable = executable
         self.model = model
+        self.effort = effort
         self.python = python
         self.repo = repo
         self.hub_path = hub_path
@@ -74,7 +77,7 @@ class CodexAgent:
             image_path = os.path.join(self.workdir, "screen.jpg")
             with open(image_path, "wb") as screen:
                 screen.write(image)
-        command = codex_command(self.executable, self.model, self.python, self.repo, self.hub_path, prompt, self.thread_id, image_path)
+        command = codex_command(self.executable, self.model, self.python, self.repo, self.hub_path, prompt, self.thread_id, image_path, self.effort)
         self.process = subprocess.Popen(
             command, cwd=self.workdir, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
         )
@@ -98,6 +101,9 @@ class CodexAgent:
             if code != 0:
                 self.emit({"type": "error", "text": process.stderr.read()[-500:].strip() or f"codex exited with {code}"})
             self.emit(done())
+
+    def set_effort(self, effort):
+        self.effort = effort
 
     def stop(self):
         process, self.process = self.process, None

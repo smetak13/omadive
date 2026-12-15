@@ -1,6 +1,6 @@
 import unittest
 
-from daemon.omadive import is_close_command, is_stop_command
+from daemon.omadive import higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -21,6 +21,23 @@ class IsCloseCommandTest(unittest.TestCase):
     def test_closing_an_app_is_not_closing_omadive(self):
         for text in ["Close this application.", "Quit Spotify", "Close the tab and turn off the music"]:
             self.assertFalse(is_close_command(text), text)
+
+
+class HigherEffortTest(unittest.TestCase):
+    def test_escalates_one_level(self):
+        self.assertEqual(higher_effort("low"), "medium")
+
+    def test_stays_at_the_top(self):
+        self.assertEqual(higher_effort("max"), "max")
+
+
+class JobNoticeTest(unittest.TestCase):
+    def test_names_the_job_its_exit_code_and_output(self):
+        notice = job_notice({"id": 2, "command": "ffmpeg -i a b", "code": 0, "output": "done"})
+
+        self.assertIn("job 2", notice)
+        self.assertIn("exit code 0", notice)
+        self.assertIn("done", notice)
 
 
 if __name__ == "__main__":

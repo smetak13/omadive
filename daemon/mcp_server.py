@@ -3,6 +3,7 @@ import json
 import os
 import sys
 
+from daemon.files import edit_file, path_risk, read_file, write_file
 from daemon.safety import command_risk
 
 SERVER_INFO = {"name": "omadive-desktop", "version": "0.1.0"}
@@ -31,6 +32,11 @@ TOOLS = [
             "button": {"type": "string", "enum": ["left", "right", "middle"]},
             "count": {"type": "integer", "minimum": 1, "maximum": 3, "description": "2 for a double click"},
         }, ["x", "y"]),
+    },
+    {
+        "name": "drag",
+        "description": "Press the left button at one point of the latest screenshot, move to another and release: for sliders, moving items, selecting a range or a timeline. Returns a new screenshot.",
+        "inputSchema": schema({**POINT, "to_x": {"type": "integer"}, "to_y": {"type": "integer"}}, ["x", "y", "to_x", "to_y"]),
     },
     {
         "name": "scroll",
@@ -68,8 +74,33 @@ TOOLS = [
     },
     {
         "name": "run_command",
-        "description": "Run a bash command and return its exit code and output. For quick non-interactive commands, not GUI apps. Commands that delete, install, change the system or act outside this computer wait for the user's spoken confirmation.",
-        "inputSchema": schema({"command": {"type": "string"}}, ["command"]),
+        "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes, even after your turn ended. Not for GUI apps. Commands that delete, install, change the system or act outside this computer wait for the user's spoken confirmation.",
+        "inputSchema": schema({"command": {"type": "string"}, "background": {"type": "boolean"}}, ["command"]),
+    },
+    {
+        "name": "job_status",
+        "description": "Show whether a background job is still running, with the end of its output.",
+        "inputSchema": schema({"id": {"type": "integer"}}, ["id"]),
+    },
+    {
+        "name": "read_file",
+        "description": "Read a text file with numbered lines, up to 400 lines from offset.",
+        "inputSchema": schema({"path": {"type": "string"}, "offset": {"type": "integer", "minimum": 1}, "limit": {"type": "integer", "minimum": 1}}, ["path"]),
+    },
+    {
+        "name": "write_file",
+        "description": "Create or overwrite a text file with the given content, creating folders as needed. Prefer it to shell redirection for writing code, documents and slides.",
+        "inputSchema": schema({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    },
+    {
+        "name": "edit_file",
+        "description": "Replace a piece of text that occurs exactly once in a file. Read the file first and copy the text exactly.",
+        "inputSchema": schema({"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}}, ["path", "old_text", "new_text"]),
+    },
+    {
+        "name": "use_more_effort",
+        "description": "Call this first, before anything else, when the request is complex: many steps, building a document, presentation or program, editing media. Then stop; the task continues at once with more thinking.",
+        "inputSchema": schema(),
     },
     {
         "name": "ask_user",
@@ -121,8 +152,8 @@ def confirmed(hub, action, **details):
     return answer.get("approved", False), answer.get("reply", "")
 
 
-def guarded(hub, command, run):
-    risk = command_risk(command)
+def guarded(hub, command, run, risk=None):
+    risk = risk or command_risk(command)
     if risk:
         approved, reply = confirmed(hub, f"{risk[0].upper()}{risk[1:]}: {command}", risk=risk, command=command)
         if not approved:
@@ -130,7 +161,7 @@ def guarded(hub, command, run):
     return run()
 
 
-def call_tool(desktop, hub, memory, name, arguments):
+def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "screenshot":
         return screenshot_content(desktop.screenshot())
     if name == "ask_user":
@@ -152,14 +183,35 @@ def call_tool(desktop, hub, memory, name, arguments):
         return [text("Omadive is closing.")]
     if name == "list_windows":
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
+    if name == "run_command" and arguments.get("background"):
+        return guarded(hub, arguments["command"], lambda: [text(f"Started job {jobs.start(arguments['command'])}. You will be told when it finishes.")])
     if name == "run_command":
         return guarded(hub, arguments["command"], lambda: [text(desktop.run_command(arguments["command"]))])
+    if name == "job_status":
+        return [text(jobs.status(arguments["id"]))]
+    if name == "read_file":
+        return [text(read_file(arguments["path"], arguments.get("offset", 1), arguments.get("limit", 400)))]
+    if name == "write_file":
+        def write():
+            write_file(arguments["path"], arguments["content"])
+            return [text("Written.")]
+        return guarded(hub, f"write {arguments['path']}", write, path_risk(arguments["path"]))
+    if name == "edit_file":
+        def edit():
+            edit_file(arguments["path"], arguments["old_text"], arguments["new_text"])
+            return [text("Edited.")]
+        return guarded(hub, f"edit {arguments['path']}", edit, path_risk(arguments["path"]))
+    if name == "use_more_effort":
+        hub.request({"op": "escalate"})
+        return [text("Stop now without another tool call.")]
     if name == "launch_app":
         def launch():
             desktop.launch(arguments["command"])
             return screenshot_content(desktop.settled_screenshot())
         return guarded(hub, arguments["command"], launch)
-    if name == "click":
+    if name == "drag":
+        desktop.drag(arguments["x"], arguments["y"], arguments["to_x"], arguments["to_y"])
+    elif name == "click":
         desktop.click(arguments["x"], arguments["y"], arguments.get("button", "left"), arguments.get("count", 1))
     elif name == "scroll":
         desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
@@ -182,7 +234,7 @@ def with_user_messages(hub, content):
     return [text(f"While you were working the user said: {spoken!r}. Take it into account now; it may change or replace the task."), *content]
 
 
-def handle_message(desktop, hub, memory, message):
+def handle_message(desktop, hub, memory, jobs, message):
     method = message.get("method")
     if "id" not in message:
         return None
@@ -199,7 +251,7 @@ def handle_message(desktop, hub, memory, message):
     elif method == "tools/call":
         params = message.get("params", {})
         try:
-            result = {"content": with_user_messages(hub, call_tool(desktop, hub, memory, params.get("name"), params.get("arguments") or {}))}
+            result = {"content": with_user_messages(hub, call_tool(desktop, hub, memory, jobs, params.get("name"), params.get("arguments") or {}))}
         except Exception as error:
             result = {"content": [text(f"{type(error).__name__}: {error}")], "isError": True}
     else:
@@ -212,16 +264,18 @@ def main():
 
     from daemon.desktop import Desktop
     from daemon.hub import HubClient
+    from daemon.jobs import Jobs
     from daemon.memory import Memory
     from daemon.pointer import VirtualPointer
 
     desktop = Desktop(VirtualPointer())
     hub = HubClient(os.environ.get("OMADIVE_HUB", ""))
     memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
+    jobs = Jobs(lambda job: hub.request({"op": "job_done", **job}))
     for line in sys.stdin:
         if not line.strip():
             continue
-        response = handle_message(desktop, hub, memory, json.loads(line))
+        response = handle_message(desktop, hub, memory, jobs, json.loads(line))
         if response is not None:
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()

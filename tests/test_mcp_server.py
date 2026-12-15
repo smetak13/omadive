@@ -27,6 +27,21 @@ class FakeDesktop:
         self.calls.append(("run", command))
         return "exit code 0\nhello"
 
+    def drag(self, x, y, to_x, to_y):
+        self.calls.append(("drag", x, y, to_x, to_y))
+
+
+class FakeJobs:
+    def __init__(self):
+        self.started = []
+
+    def start(self, command):
+        self.started.append(command)
+        return len(self.started)
+
+    def status(self, job_id):
+        return f"job {job_id}: running"
+
 
 class FakeHub:
     def __init__(self, approve=True, reply="yes", messages=()):
@@ -53,33 +68,34 @@ class HandleMessageTest(unittest.TestCase):
         self.hub = FakeHub()
         self.directory = tempfile.TemporaryDirectory()
         self.memory = Memory(Path(self.directory.name) / "workflow.md")
+        self.jobs = FakeJobs()
 
     def tearDown(self):
         self.directory.cleanup()
 
     def call(self, name, arguments):
         message = {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
-        return handle_message(self.desktop, self.hub, self.memory, message)
+        return handle_message(self.desktop, self.hub, self.memory, self.jobs, message)
 
     def texts(self, response):
         return [block["text"] for block in response["result"]["content"] if block["type"] == "text"]
 
     def test_initialize_echoes_protocol_version_and_offers_tools(self):
-        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+        response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
 
         self.assertEqual(response["result"]["protocolVersion"], "2025-06-18")
         self.assertIn("tools", response["result"]["capabilities"])
 
     def test_notifications_get_no_response(self):
-        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+        response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "method": "notifications/initialized"})
 
         self.assertIsNone(response)
 
     def test_tools_list_names_every_tool(self):
-        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
         names = {tool["name"] for tool in response["result"]["tools"]}
-        expected = {"screenshot", "click", "type_text", "press_keys", "run_command", "launch_app", "list_windows", "ask_user", "tell_user", "request_confirmation", "remember", "forget", "close_omadive"}
+        expected = {"screenshot", "click", "type_text", "press_keys", "run_command", "launch_app", "list_windows", "ask_user", "tell_user", "request_confirmation", "remember", "forget", "close_omadive", "drag", "read_file", "write_file", "edit_file", "job_status", "use_more_effort"}
         self.assertTrue(expected <= names)
 
     def test_click_acts_and_returns_a_fresh_screenshot(self):
@@ -104,7 +120,7 @@ class HandleMessageTest(unittest.TestCase):
         self.assertIn("outside", self.texts(response)[0])
 
     def test_unknown_method_is_a_json_rpc_error(self):
-        response = handle_message(self.desktop, self.hub, self.memory, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
+        response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
 
         self.assertEqual(response["error"]["code"], -32601)
 
@@ -181,6 +197,51 @@ class HandleMessageTest(unittest.TestCase):
         self.call("close_omadive", {})
 
         self.assertIn({"op": "quit"}, self.hub.requests)
+
+
+    def test_drag_moves_from_one_point_to_another(self):
+        self.call("drag", {"x": 10, "y": 20, "to_x": 300, "to_y": 40})
+
+        self.assertIn(("drag", 10, 20, 300, 40), self.desktop.calls)
+
+    def test_writing_a_file_in_home_needs_no_confirmation(self):
+        path = Path(self.directory.name) / "deck.html"
+
+        self.call("write_file", {"path": str(path), "content": "<h1>Hi</h1>"})
+
+        self.assertEqual(path.read_text(), "<h1>Hi</h1>")
+        self.assertNotIn("confirm", [request["op"] for request in self.hub.requests])
+
+    def test_writing_a_system_file_waits_for_confirmation(self):
+        self.hub.approve = False
+
+        response = self.call("write_file", {"path": "/etc/omadive-test", "content": "x"})
+
+        self.assertEqual(self.hub.requests[0]["op"], "confirm")
+        self.assertIn("Not run", self.texts(response)[0])
+
+    def test_background_command_starts_a_job(self):
+        response = self.call("run_command", {"command": "ffmpeg -i a.mp4 b.mp4", "background": True})
+
+        self.assertEqual(self.jobs.started, ["ffmpeg -i a.mp4 b.mp4"])
+        self.assertIn("job 1", self.texts(response)[0])
+
+    def test_risky_background_command_still_needs_confirmation(self):
+        self.hub.approve = False
+
+        self.call("run_command", {"command": "rm -rf ~/old", "background": True})
+
+        self.assertEqual(self.jobs.started, [])
+
+    def test_job_status_reports_the_job(self):
+        response = self.call("job_status", {"id": 4})
+
+        self.assertIn("job 4", self.texts(response)[0])
+
+    def test_use_more_effort_asks_the_daemon_to_escalate(self):
+        self.call("use_more_effort", {})
+
+        self.assertIn({"op": "escalate"}, self.hub.requests)
 
 
 if __name__ == "__main__":

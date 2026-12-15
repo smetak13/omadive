@@ -125,6 +125,9 @@ def hyprctl_dispatch(expression):
         raise RuntimeError((result.stdout + result.stderr).strip())
 
 
+DRAG_STEPS = 12
+
+
 class Desktop:
     def __init__(self, pointer, max_width=1280):
         self.pointer = pointer
@@ -167,6 +170,15 @@ class Desktop:
         for _ in range(count):
             self.pointer.click(button)
             time.sleep(0.08)
+
+    def drag(self, x, y, to_x, to_y):
+        self.move(x, y)
+        self.pointer.press("left")
+        time.sleep(0.1)
+        for step in range(1, DRAG_STEPS + 1):
+            self.move(x + (to_x - x) * step / DRAG_STEPS, y + (to_y - y) * step / DRAG_STEPS)
+        time.sleep(0.1)
+        self.pointer.release("left")
 
     def scroll(self, x, y, direction, amount):
         self.move(x, y)

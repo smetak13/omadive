@@ -46,13 +46,18 @@ class VirtualPointer:
     def _sync(self):
         self._emit(EV_SYN, SYN_REPORT, 0)
 
+    def press(self, button):
+        self._emit(EV_KEY, BUTTONS[button], 1)
+        self._sync()
+
+    def release(self, button):
+        self._emit(EV_KEY, BUTTONS[button], 0)
+        self._sync()
+
     def click(self, button):
-        code = BUTTONS[button]
-        self._emit(EV_KEY, code, 1)
-        self._sync()
+        self.press(button)
         time.sleep(0.03)
-        self._emit(EV_KEY, code, 0)
-        self._sync()
+        self.release(button)
 
     def scroll(self, direction, amount):
         axis, step = WHEEL[direction]

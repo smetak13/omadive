@@ -128,6 +128,11 @@ class ClaudeAgent:
         if process and process.poll() is None:
             process.kill()
 
+    def set_effort(self, effort):
+        if effort != self.effort:
+            self.effort = effort
+            self.stop()
+
     def reset(self):
         self.stop()
         self.session_id = None
