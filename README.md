@@ -17,18 +17,19 @@ A floating orb for the Omarchy shell that you talk to. It sees your screen and o
 
 ## Requirements
 
-- `claude` logged in (Claude Pro/Max), or `codex` logged in with ChatGPT for the Codex backend
-- `whisper-server` (`whisper-cpp`) and a ggml Whisper model, by default `~/.local/share/omadive/ggml-small-q5_1.bin`
-- `pw-record`, `grim`, `wtype`, `hyprctl`, Python 3.11+
+- Omarchy (it ships `grim`, `wtype`, PipeWire and Python)
+- `claude` signed in with a Claude subscription, or `codex` signed in with ChatGPT
+- `whisper-cpp`, from Arch's `extra` repository
 - write access to `/dev/uinput` (logind gives it to the seat user on most setups)
 
 ## Install
 
 ```bash
-ln -s ~/Work/projects/omadive ~/.config/omarchy/plugins/smetak13.omadive
-omarchy plugin enable smetak13.omadive
+omarchy plugin add https://github.com/smetak13/omadive --enable
 omarchy bar put smetak13.omadive --section right
 ```
+
+Right-click the sparkle in the bar for settings. It shows which providers are signed in, greys out the others and offers to install or sign in to them in a terminal (`omarchy-install-ai-cli`, `claude auth login`, `codex login`). It also offers to install `whisper-cpp` when it is missing. On first start Omadive picks the provider you are signed in to, and downloads the speech model (Whisper small, 190 MB, checked against its SHA-256) to `~/.local/share/omadive/`.
 
 ## Use
 
@@ -39,19 +40,9 @@ omarchy bar put smetak13.omadive --section right
 
 ## Settings
 
-`~/.config/omadive/config.json`, all keys optional:
+The bar's right-click menu sets the provider and the language. Omadive listens, answers, asks for confirmation and shows its own text (settings, hints, errors) in that language, independently of Omarchy's language: English, Czech, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Swedish, Turkish, Ukrainian, Russian, Japanese, Korean or Chinese. These are languages Whisper small recognises well and that have spoken yes and no words for confirmations.
 
-```json
-{
-  "backend": "claude",
-  "model": "sonnet",
-  "effort": "low",
-  "language": "en",
-  "whisper_model": "~/.local/share/omadive/ggml-small-q5_1.bin"
-}
-```
-
-`backend` is `claude` or `codex`. `model` defaults to `sonnet` for Claude and to Codex's own default. Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
+Everything is stored in `~/.config/omadive/config.json`, which also takes `model` (default `sonnet` for Claude, Codex's own default otherwise), `effort` (default `low`) and `whisper_model` (a path to another ggml Whisper model). Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
 
 ## Development
 

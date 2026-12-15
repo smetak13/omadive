@@ -24,6 +24,7 @@ Item {
 
   readonly property string moduleName: "smetak13.omadive"
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
+  property bool restarting: false
   readonly property bool waiting: work === "waiting"
   readonly property bool bubbleShown: opened && (bubbleKind !== "" || typing)
   readonly property int orbSize: Style.space(56)
@@ -32,7 +33,7 @@ Item {
   readonly property color surfaceColor: Commons.Color.popups.background
   readonly property color textColor: Commons.Color.popups.text
 
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Strings { id: strings }
 
   function open(payloadJson) {
     if (root.opened) return
@@ -106,8 +107,9 @@ Item {
 
   Process {
     id: daemon
-    running: root.opened
+    running: root.opened && !root.restarting
     command: ["python3", "-m", "daemon.omadive"]
+    onRunningChanged: if (running && root.muted) root.command({ type: "mute" })
     workingDirectory: root.pluginDir
     stdinEnabled: true
     stdout: SplitParser { onRead: function(data) { root.handleEvent(data) } }
@@ -123,6 +125,24 @@ Item {
     id: bubbleTimer
     interval: 10000
     onTriggered: root.clearBubble()
+  }
+
+  Timer {
+    id: restartTimer
+    interval: 300
+    onTriggered: root.restarting = false
+  }
+
+  FileView {
+    path: Quickshell.env("HOME") + "/.config/omadive/config.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: {
+      if (!root.opened) return
+      root.clearBubble()
+      root.restarting = true
+      restartTimer.restart()
+    }
   }
 
   FileView {

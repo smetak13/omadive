@@ -86,6 +86,12 @@ class ReplyIntentTest(unittest.TestCase):
         for reply in ["No!", "No, no.", "Nope.", "Now.", "Know.", "...no"]:
             self.assertEqual(reply_intent(reply), "no", reply)
 
+    def test_answers_in_supported_languages(self):
+        for reply in ["Ja, mach das.", "Sí.", "Oui, vas-y.", "Sì.", "Tak.", "Да.", "はい。", "是的。", "네.", "Evet."]:
+            self.assertEqual(reply_intent(reply), "yes", reply)
+        for reply in ["Nein.", "Non.", "Nie.", "Нет.", "いいえ。", "不要。", "아니요.", "Hayır.", "Nee."]:
+            self.assertEqual(reply_intent(reply), "no", reply)
+
     def test_anything_else_is_other(self):
         for reply in ["Delete only the older one", "What will it cost?", ""]:
             self.assertEqual(reply_intent(reply), "other", reply)

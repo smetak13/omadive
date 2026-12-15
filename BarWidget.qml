@@ -1,6 +1,8 @@
 import QtQuick
+import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import qs.Commons as Commons
 
 BarWidget {
   id: root
@@ -9,11 +11,56 @@ BarWidget {
 
   readonly property bool orbShown: !!(bar && bar.shell && bar.shell.openPanelIds)
     && bar.shell.openPanelIds[moduleName] === true
+  readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
+  readonly property var providerNames: ({ claude: "Claude", codex: "OpenAI Codex" })
+  readonly property var loginCommands: ({ claude: "claude auth login", codex: "codex login" })
+
+  property bool settingsOpen: false
+  property var setup: null
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  function close() { settingsOpen = false }
+
+  function refresh() {
+    if (!statusProcess.running) statusProcess.running = true
+  }
+
+  function save(key, value) {
+    saveProcess.command = ["python3", "-m", "daemon.setup", "set", key, value]
+    saveProcess.running = true
+  }
+
+  function runInTerminal(command) {
+    root.close()
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation " + JSON.stringify(command))
+  }
+
+  function setUpProvider(name) {
+    var provider = root.setup.providers[name]
+    var login = root.loginCommands[name]
+    runInTerminal(provider.installed ? login : "omarchy-install-ai-cli " + name + " && " + login)
+  }
+
+  Strings { id: strings }
+
+  Process {
+    id: statusProcess
+    command: ["python3", "-m", "daemon.setup", "status"]
+    workingDirectory: root.pluginDir
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try { root.setup = JSON.parse(text) } catch (e) { console.warn("omadive: unreadable setup status") }
+      }
+    }
+  }
+
+  Process {
+    id: saveProcess
+    workingDirectory: root.pluginDir
+    onExited: { strings.reload(); root.refresh() }
+  }
 
   BarIconButton {
     id: button
@@ -24,8 +71,109 @@ BarWidget {
     text: "\u{F0674}"
 
     onPressed: function(mouseButton) {
-      if (mouseButton !== Qt.LeftButton || !root.bar || !root.bar.shell) return
-      root.bar.shell.toggle(root.moduleName, "{}")
+      if (!root.bar || !root.bar.shell) return
+      if (mouseButton === Qt.RightButton) {
+        root.settingsOpen = !root.settingsOpen
+        if (root.settingsOpen) root.refresh()
+      } else if (mouseButton === Qt.LeftButton) {
+        root.bar.shell.toggle(root.moduleName, "{}")
+      }
+    }
+  }
+
+  component Label: Text {
+    textFormat: Text.PlainText
+    color: Commons.Color.popups.text
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+    wrapMode: Text.WordWrap
+  }
+
+  PopupCard {
+    id: popup
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.settingsOpen
+    contentWidth: popup.fittedContentWidth(Style.space(300))
+    contentHeight: popup.fittedContentHeight(column.implicitHeight)
+
+    Column {
+      id: column
+      width: parent.width
+      spacing: Style.space(10)
+
+      Label {
+        text: strings.t("settings.title")
+        font.pixelSize: Style.font.subtitle
+        font.bold: true
+      }
+
+      Label {
+        visible: root.setup === null
+        text: strings.t("settings.loading")
+      }
+
+      Column {
+        visible: root.setup !== null
+        width: parent.width
+        spacing: Style.space(6)
+
+        Label { text: strings.t("settings.provider"); font.bold: true }
+
+        Repeater {
+          model: ["claude", "codex"]
+
+          Row {
+            required property string modelData
+            readonly property bool ready: !!root.setup && root.setup.providers[modelData].loggedIn
+            spacing: Style.space(6)
+
+            Button {
+              width: Style.space(170)
+              text: root.providerNames[modelData]
+              leftAlign: true
+              bordered: true
+              selected: !!root.setup && root.setup.backend === modelData
+              enabled: parent.ready
+              opacity: parent.ready ? 1 : 0.4
+              onClicked: root.save("backend", modelData)
+            }
+
+            Button {
+              visible: !parent.ready
+              text: strings.t(root.setup && root.setup.providers[modelData].installed ? "settings.signIn" : "settings.install")
+              onClicked: root.setUpProvider(modelData)
+            }
+          }
+        }
+
+        Button {
+          visible: !!root.setup && !root.setup.whisperInstalled
+          text: strings.t("settings.installSpeech")
+          bordered: true
+          onClicked: root.runInTerminal("omarchy-pkg-add whisper-cpp")
+        }
+
+        Label { text: strings.t("settings.language"); font.bold: true; topPadding: Style.space(4) }
+
+        Flow {
+          width: parent.width
+          spacing: Style.space(4)
+
+          Repeater {
+            model: root.setup ? root.setup.languages : []
+
+            Button {
+              required property var modelData
+              text: modelData.name
+              bordered: true
+              selected: root.setup.language === modelData.code
+              onClicked: root.save("language", modelData.code)
+            }
+          }
+        }
+      }
     }
   }
 }

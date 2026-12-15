@@ -116,15 +116,15 @@ def screenshot_content(capture):
     ]
 
 
-def confirmed(hub, action):
-    answer = hub.request({"op": "confirm", "action": action})
+def confirmed(hub, action, **details):
+    answer = hub.request({"op": "confirm", "action": action, **details})
     return answer.get("approved", False), answer.get("reply", "")
 
 
 def guarded(hub, command, run):
     risk = command_risk(command)
     if risk:
-        approved, reply = confirmed(hub, f"{risk[0].upper()}{risk[1:]}: {command}")
+        approved, reply = confirmed(hub, f"{risk[0].upper()}{risk[1:]}: {command}", risk=risk, command=command)
         if not approved:
             return [text(f"Not run: the user did not approve. They said: {reply!r}")]
     return run()

@@ -26,11 +26,15 @@ RISKS = [
     ("connect to another machine", COMMAND_START + r"(?:ssh|scp|sftp)\b"),
 ]
 
-NO_PHRASES = ("no", "nope", "nah", "don't", "dont", "do not", "cancel", "stop", "wait", "ne", "nedělej", "zruš", "zastav", "nech to")
+NO_PHRASES = (
+    "no", "nope", "nah", "don't", "dont", "do not", "cancel", "stop", "wait", "ne", "nedělej", "zruš", "zastav", "nech to",
+    "nein", "non", "não", "nee", "nej", "nie", "нет", "ні", "hayır", "いいえ", "だめ", "不", "不要", "不是", "别", "아니요", "아니",
+)
 NO_WORDS_HEARD_AS = {"now", "know"}
 YES_PHRASES = (
     "yes", "yeah", "yep", "yup", "ya", "yea", "yeh", "sure", "ok", "okay", "i confirm", "confirm", "confirmed", "do it", "go ahead",
     "go for it", "proceed", "approve", "approved", "ano", "jo", "jasně", "potvrzuji", "potvrzuju", "udělej to", "pokračuj",
+    "ja", "sí", "si", "sì", "oui", "sim", "tak", "да", "так", "evet", "はい", "是", "是的", "好", "对", "可以", "네", "예",
 )
 
 

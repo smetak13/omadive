@@ -2,7 +2,6 @@ import json
 import os
 import queue
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -18,30 +17,24 @@ from daemon.hub import HubServer
 from daemon.listener import Listener
 from daemon.memory import Memory
 from daemon.safety import reply_intent
+from daemon.setup import LANGUAGES, WHISPER_MODEL_PATH, choose_backend, download_whisper_model, find, provider_status, read_config
 from daemon.speech import Whisper
+from daemon.strings import Strings
 from daemon.vad import RATE
 
 REPO = Path(__file__).resolve().parent.parent
 MEMORY_PATH = REPO / "memory" / "workflow.md"
-HOME = Path.home()
-CONFIG_PATH = HOME / ".config" / "omadive" / "config.json"
-STATE_DIR = HOME / ".local" / "state" / "omadive"
+STATE_DIR = Path.home() / ".local" / "state" / "omadive"
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive"
-EXTRA_PATH = [HOME / ".local" / "bin", HOME / ".local" / "state" / "omarchy" / "agent-accounts" / "bin"]
-WHISPER_MODEL_CANDIDATES = [
-    HOME / ".local" / "share" / "omadive" / "ggml-small-q5_1.bin",
-    HOME / ".local" / "share" / "omadive" / "ggml-large-v3-turbo-q5_0.bin",
-    HOME / ".config" / "Interview Trainer" / "whisper" / "ggml-large-v3-turbo-q5_0.bin",
-    HOME / ".config" / "Interview Grill" / "whisper" / "models" / "ggml-large-v3-turbo-q5_0.bin",
-]
 DEFAULTS = {
-    "backend": "claude",
+    "backend": "",
     "model": "",
     "effort": "low",
     "language": "en",
     "whisper_model": "",
 }
 REPLY_TIMEOUT_SECONDS = 300
+PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
 HALLUCINATIONS = {"thank you", "thanks", "thanks for watching", "thank you for watching", "thank you very much", "you", "bye", "děkuji", "děkuji za pozornost"}
 CLOSE_VERB = re.compile(r"\b(?:close|quit|exit|off|shut down|hide|goodbye|bye)\b")
@@ -56,12 +49,10 @@ def play_attention_sound():
 
 
 def load_config():
-    config = dict(DEFAULTS)
-    if CONFIG_PATH.exists():
-        config.update(json.loads(CONFIG_PATH.read_text()))
-    if not config["whisper_model"]:
-        config["whisper_model"] = next((str(path) for path in WHISPER_MODEL_CANDIDATES if path.exists()), "")
-    config["whisper_model"] = os.path.expanduser(config["whisper_model"])
+    config = {**DEFAULTS, **read_config()}
+    config["providers"] = provider_status()
+    config["backend"] = choose_backend(config["backend"], config["providers"])
+    config["whisper_model"] = os.path.expanduser(config["whisper_model"] or str(WHISPER_MODEL_PATH))
     return config
 
 
@@ -94,10 +85,13 @@ def is_stop_command(text):
 class Daemon:
     def __init__(self, config):
         self.config = config
+        self.strings = Strings(config["language"])
         self.output_lock = threading.Lock()
         self.lock = threading.Lock()
         self.ask_lock = threading.Lock()
         self.busy = False
+        self.muted = False
+        self.ready_to_listen = False
         self.inbox = []
         self.waiter = None
         self.last_said = ""
@@ -105,16 +99,17 @@ class Daemon:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.hub = HubServer(str(RUNTIME_DIR / f"hub-{os.getpid()}.sock"), self.respond)
         self.desktop = Desktop(pointer=None)
-        self.whisper = Whisper(config["whisper_model"], config["language"]) if config["whisper_model"] else None
+        self.whisper = Whisper(config["whisper_model"], config["language"])
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
         self.agent = self._make_agent()
 
     def _make_agent(self):
-        system_prompt = "\n\n".join(part for part in [(REPO / "daemon" / "system_prompt.md").read_text(), Memory(MEMORY_PATH).as_prompt()] if part)
+        instructions = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
+        system_prompt = "\n\n".join(part for part in [instructions, Memory(MEMORY_PATH).as_prompt()] if part)
         if self.config["backend"] == "codex":
             return CodexAgent(
-                executable=self._find("codex"),
+                executable=find("codex") or "codex",
                 model=self.config["model"],
                 python=sys.executable,
                 repo=str(REPO),
@@ -124,7 +119,7 @@ class Daemon:
                 emit=self.on_agent_event,
             )
         return ClaudeAgent(
-            executable=self._find("claude"),
+            executable=find("claude") or "claude",
             model=self.config["model"] or "sonnet",
             effort=self.config["effort"],
             mcp_config_path=self._write_mcp_config(),
@@ -132,13 +127,6 @@ class Daemon:
             workdir=str(STATE_DIR),
             emit=self.on_agent_event,
         )
-
-    def _find(self, name):
-        path = os.pathsep.join([os.environ.get("PATH", "")] + [str(extra) for extra in EXTRA_PATH])
-        found = shutil.which(name, path=path)
-        if not found:
-            raise RuntimeError(f"{name} not found on PATH")
-        return found
 
     def _write_mcp_config(self):
         path = RUNTIME_DIR / f"mcp-{os.getpid()}.json"
@@ -182,7 +170,7 @@ class Daemon:
             try:
                 transcript = clean_transcript(self.whisper.transcribe(str(path)))
             except Exception as error:
-                self.send({"type": "error", "text": f"Transcription failed: {error}"})
+                self.send({"type": "error", "text": self.strings.t("daemon.transcriptionFailed", error)})
                 transcript = ""
             if self.listener.running:
                 self.mic("idle")
@@ -256,7 +244,10 @@ class Daemon:
         if op == "ask":
             return {"reply": self._wait_for_reply("ask", request.get("question", ""))}
         if op == "confirm":
-            reply = self._wait_for_reply("confirm", request.get("action", ""))
+            action = request.get("action", "")
+            if "risk" in request:
+                action = f"{self.strings.t('risk.' + request['risk'])}: {request['command']}"
+            reply = self._wait_for_reply("confirm", action)
             return {"approved": reply_intent(reply) == "yes", "reply": reply}
         return {"error": f"unknown op {op}"}
 
@@ -298,6 +289,9 @@ class Daemon:
             self._stop_locked()
 
     def set_muted(self, muted):
+        self.muted = muted
+        if not self.ready_to_listen:
+            return
         if muted:
             self.listener.stop()
             self.mic("off")
@@ -319,17 +313,34 @@ class Daemon:
             self.stop()
             self.agent.reset()
 
+    def _start_listening(self):
+        if not find("whisper-server"):
+            self.send({"type": "error", "text": self.strings.t("daemon.needsWhisper")})
+            return
+        if not os.path.exists(self.config["whisper_model"]):
+            self.send({"type": "tell", "text": self.strings.t("daemon.downloading")})
+            try:
+                download_whisper_model(Path(self.config["whisper_model"]))
+            except Exception as error:
+                self.send({"type": "error", "text": self.strings.t("daemon.downloadFailed", error)})
+                return
+            self.send({"type": "clear"})
+        self.whisper.start()
+        threading.Thread(target=self._transcribe_forever, daemon=True).start()
+        self.ready_to_listen = True
+        if not self.muted:
+            self.set_muted(False)
+
     def run(self):
         self.hub.start()
-        self.agent.warm()
-        if self.whisper:
-            self.whisper.start()
-            threading.Thread(target=self._transcribe_forever, daemon=True).start()
-            self.set_muted(False)
+        provider = self.config["providers"][self.config["backend"]]
+        if provider["loggedIn"]:
+            self.agent.warm()
         else:
-            self.mic("off")
-            self.send({"type": "error", "text": "No Whisper model found. Set whisper_model in ~/.config/omadive/config.json."})
+            self.send({"type": "error", "text": self.strings.t("daemon.notSetUp", PROVIDER_NAMES[self.config["backend"]])})
+        self.mic("off")
         self.work("idle")
+        threading.Thread(target=self._start_listening, daemon=True).start()
         try:
             for line in sys.stdin:
                 if line.strip():
@@ -342,8 +353,7 @@ class Daemon:
             self.agent.stop()
             self.hub.close()
             (RUNTIME_DIR / f"mcp-{os.getpid()}.json").unlink(missing_ok=True)
-            if self.whisper:
-                self.whisper.close()
+            self.whisper.close()
 
 
 def main():
