@@ -11,13 +11,16 @@ CLAUDE_ENV = {
     "MCP_TOOL_TIMEOUT": "600000",
 }
 
+CONTEXT_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
+
 
 def claude_events(line):
     kind = line.get("type")
     if kind == "system" and line.get("subtype") == "init":
         return [{"type": "session", "id": line["session_id"]}]
     if kind == "assistant":
-        events = []
+        usage = line.get("message", {}).get("usage")
+        events = [{"type": "context", "tokens": sum(usage.get(key) or 0 for key in CONTEXT_KEYS)}] if usage else []
         for block in line.get("message", {}).get("content", []):
             if block.get("type") == "text" and block.get("text", "").strip():
                 events.append({"type": "say", "text": block["text"].strip()})

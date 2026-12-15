@@ -35,6 +35,8 @@ DEFAULTS = {
 }
 REPLY_TIMEOUT_SECONDS = 300
 ESCALATE_DELAY_SECONDS = 0.2
+CONTEXT_BUDGET = 30000
+RECENT_ACTIONS = 12
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
@@ -47,6 +49,20 @@ STOP_PHRASES = {"stop", "stop it", "stop stop", "cancel", "cancel it", "wait", "
 
 def higher_effort(effort):
     return EFFORT_LEVELS[min(EFFORT_LEVELS.index(effort) + 1, len(EFFORT_LEVELS) - 1)]
+
+
+def fresh_session_note(request, actions):
+    return (
+        f"Go on with this task: {request}\n"
+        "Your earlier steps were cleared from your memory to save tokens; they are done. "
+        f"Your last actions, oldest first: {'; '.join(actions) or 'none'}.\n"
+        "Look at the screen and continue from how things are now, without redoing finished steps."
+    )
+
+
+def earlier_request_note(request, told):
+    told_part = f" You told the user: {told}" if told else ""
+    return f"(Your previous request: {request}.{told_part})\n\n"
 
 
 def job_notice(job):
@@ -116,6 +132,9 @@ class Daemon:
         self.request = ""
         self.waiter = None
         self.last_said = ""
+        self.context_tokens = 0
+        self.recent_actions = []
+        self.last_told = ""
         RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.hub = HubServer(str(RUNTIME_DIR / f"hub-{os.getpid()}.sock"), self.respond)
@@ -230,10 +249,22 @@ class Daemon:
         self.agent.set_effort(higher_effort(self.config["effort"]))
         self.agent.send(f"You now have more effort. Do the whole task from the start: {self.request}")
 
+    def _continue_in_fresh_session(self):
+        self.agent.reset()
+        self._send_with_screen(fresh_session_note(self.request, self.recent_actions))
+
     def _start_turn(self, text):
+        if self.context_tokens > CONTEXT_BUDGET:
+            self.agent.reset()
+            self.context_tokens = 0
+            text = earlier_request_note(self.request, self.last_told) + text
         self.request = text
+        self.recent_actions = []
         self.work("working")
         self.last_said = ""
+        self._send_with_screen(text)
+
+    def _send_with_screen(self, text):
         try:
             _, image = self.desktop.screenshot()
         except Exception:
@@ -244,7 +275,11 @@ class Daemon:
     def on_agent_event(self, event):
         if event["type"] == "say":
             self.last_said = event["text"]
+        elif event["type"] == "context":
+            self.context_tokens = event["tokens"]
         elif event["type"] in ("action", "error"):
+            if event["type"] == "action":
+                self._note_action(event)
             self.send(event)
         elif event["type"] == "done":
             self._log_usage(event)
@@ -261,6 +296,12 @@ class Daemon:
             else:
                 self.work("idle")
 
+    def _note_action(self, event):
+        if event["tool"] in ("tell_user", "ask_user"):
+            self.last_told = event["input"].get("message") or event["input"].get("question", "")
+        compact = json.dumps(event["input"], ensure_ascii=False, separators=(",", ":"))
+        self.recent_actions = (self.recent_actions + [f"{event['tool']} {compact}"])[-RECENT_ACTIONS:]
+
     def _log_usage(self, event):
         with open(STATE_DIR / "usage.jsonl", "a") as log:
             entry = {"time": time.time(), "backend": self.config["backend"], "model": self.config["model"], **event}
@@ -271,6 +312,11 @@ class Daemon:
         if op == "inbox":
             with self.lock:
                 messages, self.inbox = self.inbox, []
+                restart = self.busy and self.context_tokens > CONTEXT_BUDGET
+                if restart:
+                    self.context_tokens = 0
+            if restart:
+                threading.Timer(ESCALATE_DELAY_SECONDS, self._continue_in_fresh_session).start()
             return {"messages": messages}
         if op == "tell":
             self.send({"type": "tell", "text": request.get("message", "")})

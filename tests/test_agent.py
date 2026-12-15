@@ -42,6 +42,14 @@ class ClaudeEventsTest(unittest.TestCase):
         self.assertEqual(events[0], {"type": "error", "text": "boom"})
         self.assertEqual(events[1]["type"], "done")
 
+    def test_assistant_usage_reports_the_context_size(self):
+        usage = {"input_tokens": 2, "cache_read_input_tokens": 30000, "cache_creation_input_tokens": 1500, "output_tokens": 100}
+        line = {"type": "assistant", "message": {"content": [], "usage": usage}}
+
+        events = claude_events(line)
+
+        self.assertEqual(events, [{"type": "context", "tokens": 31602}])
+
     def test_tool_results_and_unknown_lines_are_ignored(self):
         self.assertEqual(claude_events({"type": "user", "message": {"content": []}}), [])
         self.assertEqual(claude_events({"type": "rate_limit_event"}), [])
