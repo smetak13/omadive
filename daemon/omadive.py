@@ -39,7 +39,7 @@ DEFAULTS = {
 }
 REPLY_TIMEOUT_SECONDS = 300
 ESCALATE_DELAY_SECONDS = 0.2
-CONTEXT_BUDGET = 50000
+CONTEXT_BUDGET = 40000
 CONVERSATION_LINES = 12
 CONVERSATION_LINE_CHARS = 300
 NO_RESPONSE = "No response requested."
@@ -161,6 +161,7 @@ class Daemon:
         self.waiter = None
         self.last_said = ""
         self.context_tokens = 0
+        self.context_start = None
         self.recent_actions = []
         self.last_told = ""
         RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
@@ -174,8 +175,8 @@ class Daemon:
         self.started_at = time.time()
         self.conversation = []
         self.memory = Memory(MEMORY_PATH)
-        rules = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
-        self.instructions = "\n\n".join(part for part in [rules, update_catalog(APPS_PATH)] if part)
+        update_catalog(APPS_PATH)
+        self.instructions = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
         self.agent = self._make_agent()
 
     def _system_prompt(self):
@@ -296,6 +297,7 @@ class Daemon:
         if self.context_tokens > CONTEXT_BUDGET:
             self.agent.reset(self._system_prompt())
             self.context_tokens = 0
+            self.context_start = None
             text = conversation_note(self.conversation[:-1]) + earlier_request_note(self.request, self.last_told) + text
         self.request = text
         self.recent_actions = []
@@ -317,7 +319,9 @@ class Daemon:
             if event["text"].strip() != NO_RESPONSE:
                 self._log("You", event["text"])
         elif event["type"] == "context":
-            self.context_tokens = event["tokens"]
+            if self.context_start is None:
+                self.context_start = event["tokens"]
+            self.context_tokens = event["tokens"] - self.context_start
         elif event["type"] in ("action", "error"):
             if event["type"] == "action":
                 self._note_action(event)
@@ -371,6 +375,7 @@ class Daemon:
                 restart = self.busy and self.context_tokens > CONTEXT_BUDGET
                 if restart:
                     self.context_tokens = 0
+                    self.context_start = None
             if restart:
                 threading.Timer(ESCALATE_DELAY_SECONDS, self._continue_in_fresh_session).start()
             return {"messages": messages}

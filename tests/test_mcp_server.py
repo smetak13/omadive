@@ -232,6 +232,13 @@ class HandleMessageTest(unittest.TestCase):
         self.assertIn("approved", self.texts(response)[0])
 
 
+    def test_list_apps_returns_the_installed_apps(self):
+        (Path(self.directory.name) / "apps.md").write_text("- Omacut [omacut]: Video Trimmer\n- Omamail [omamail]: Mail Client\n")
+
+        response = self.call("list_apps", {})
+
+        self.assertEqual(self.texts(response), ["- Omacut [omacut]: Video Trimmer\n- Omamail [omamail]: Mail Client"])
+
     def test_remember_can_save_the_exact_script(self):
         self.call("remember", {"note": "Video effect: slow zoom", "script": "ffmpeg -vf zoompan"})
 

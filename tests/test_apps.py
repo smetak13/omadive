@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.apps import update_catalog
+from daemon.apps import installed_app_lines, update_catalog
 
 
 def desktop_file(directory, name, body):
@@ -73,3 +73,13 @@ class UpdateCatalogTest(unittest.TestCase):
         update_catalog(self.catalog, [self.apps, system])
 
         self.assertEqual(self.lines(), ["- Claude [claude]: Local copy"])
+
+
+
+class InstalledAppLinesTest(unittest.TestCase):
+    def test_reads_the_app_lines_of_the_catalog(self):
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "apps.md"
+            catalog.write_text("# Installed apps\n\nIntro text.\n\n- Omacut [omacut]: Video Trimmer\n- Omamail [omamail]: Mail Client\n")
+
+            self.assertEqual(installed_app_lines(catalog), ["- Omacut [omacut]: Video Trimmer", "- Omamail [omamail]: Mail Client"])

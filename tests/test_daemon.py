@@ -88,6 +88,7 @@ def busy_daemon(request):
     daemon.request = request
     daemon.last_said = ""
     daemon.context_tokens = 0
+    daemon.context_start = 0
     daemon.recent_actions = []
     daemon.last_told = ""
     daemon.conversation = []
@@ -291,3 +292,29 @@ class TranscriptCleanupTest(unittest.TestCase):
             remove_older_transcripts(folder, 2000)
 
             self.assertEqual(sorted(path.name for path in folder.iterdir()), [f"{self.CURRENT}.jsonl", "notes.md"])
+
+
+class ContextGrowthTest(unittest.TestCase):
+    def test_the_budget_counts_only_what_the_session_added_after_it_started(self):
+        daemon = busy_daemon("play solitaire")
+        daemon.busy = False
+        daemon.context_start = None
+        daemon.on_agent_event({"type": "context", "tokens": 30000})
+        daemon.on_agent_event({"type": "context", "tokens": 30000 + CONTEXT_BUDGET - 1})
+
+        daemon.on_utterance("next move")
+
+        self.assertNotIn(("reset",), daemon.agent.calls)
+
+    def test_a_fresh_session_measures_its_own_start_again(self):
+        daemon = busy_daemon("play solitaire")
+        daemon.busy = False
+        daemon.on_agent_event({"type": "context", "tokens": CONTEXT_BUDGET + 1})
+        daemon.on_utterance("next move")
+        daemon.busy = False
+
+        daemon.on_agent_event({"type": "context", "tokens": 20000})
+        daemon.on_agent_event({"type": "context", "tokens": 20000 + CONTEXT_BUDGET - 1})
+        daemon.on_utterance("and the next one")
+
+        self.assertEqual(daemon.agent.calls.count(("reset",)), 1)

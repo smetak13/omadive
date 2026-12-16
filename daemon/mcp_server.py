@@ -4,6 +4,7 @@ import os
 import re
 import sys
 
+from daemon.apps import installed_app_lines
 from daemon.files import edit_file, path_risk, read_file, write_file
 from daemon.safety import command_risk
 
@@ -109,6 +110,11 @@ TOOLS = [
         "name": "launch_app",
         "description": "Start a GUI application detached from Omadive, e.g. 'firefox' or 'nautilus ~/Downloads'. Returns a new screenshot.",
         "inputSchema": schema({"command": {"type": "string"}}, ["command"]),
+    },
+    {
+        "name": "list_apps",
+        "description": "List the installed apps: name, launch id in brackets, what it does. Start one with `gtk-launch <id>` through run_command.",
+        "inputSchema": schema(),
     },
     {
         "name": "list_windows",
@@ -302,6 +308,8 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
     if name == "request_confirmation":
         approved, reply = confirmed(hub, arguments["action"])
         return [text(f"{'The user approved' if approved else 'The user did not approve'}. They said: {reply!r}")]
+    if name == "list_apps":
+        return [text("\n".join(installed_app_lines(memory.path.parent / "apps.md")))]
     if name == "remember":
         memory.remember(arguments["note"], arguments.get("script", ""))
         return [text("Remembered.")]

@@ -69,3 +69,8 @@ def update_catalog(path, directories=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(HEADER + "".join(f"{line}\n" for line in kept + list(apps.values())))
     return path.read_text()
+
+
+
+def installed_app_lines(catalog):
+    return [line for line in catalog.read_text().splitlines() if line.startswith("- ")]
