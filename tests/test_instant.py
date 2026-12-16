@@ -90,6 +90,26 @@ class MishearingTest(unittest.TestCase):
         for text, command in cases:
             self.assertEqual(parse(text, "cs"), command, text)
 
+    def test_czech_workspace_requests_from_the_second_test_session(self):
+        cases = [
+            ("Otevře Workspace 3.", ("workspace", 3)),
+            ("Potemře plochu 3.", ("workspace", 3)),
+            ("Vy děnem plochu dva.", ("workspace", 2)),
+            ("Dejš neplochu jedna.", ("workspace", 1)),
+        ]
+        for text, command in cases:
+            self.assertEqual(parse(text, "cs"), command, text)
+
+    def test_a_misheard_verb_is_never_corrected_into_a_form_its_command_lacks(self):
+        command = parse("Zavře okno.", "cs")
+
+        self.assertEqual(command, ("close_window", None))
+
+    def test_a_short_request_ending_in_a_workspace_number_shows_it_in_any_language(self):
+        cases = [("en", "Open workspace 4"), ("de", "Zeig mir Arbeitsbereich 4"), ("es", "Abre el escritorio 4")]
+        for language, text in cases:
+            self.assertEqual(parse(text, language), ("workspace", 4), text)
+
     def test_czech_infinitives_work(self):
         cases = [
             ("Otevřít Obsidian", ("open", "obsidian")),

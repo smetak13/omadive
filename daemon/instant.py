@@ -11,6 +11,7 @@ MIN_CORRECTED_LENGTH = 4
 PROMPT_LIMIT = 600
 UNSPACED_LANGUAGES = {"ja", "ko", "zh"}
 KINDS = ("move_window", "workspace", "close_window", "close", "open")
+ANY_SHORT_WORKSPACE_REQUEST = r"(?:\w+ ){0,2}{ws} {n}"
 
 GRAMMAR = {
     "en": {
@@ -29,7 +30,7 @@ GRAMMAR = {
         "numbers": ["jedna|jednu|jedničku", "dva|dvě|dvojku", "tři|trojku", "čtyři|čtyřku", "pět|pětku", "šest|šestku", "sedm|sedmičku", "osm|osmičku", "devět|devítku", "deset|desítku"],
         "open": ["(?:otevři|otevřete|otevřít|spusť|spusťte|spustit|zapni|zapnout|pusť) {app}"],
         "close": ["(?:zavři|zavřete|zavřít|ukonči|ukončete|ukončit|vypni|vypnout) {app}"],
-        "close_window": ["(?:zavři|zavřít) (?:tohle |toto |to |aktuální )?okno", "(?:zavři|zavřít) (?:to|tohle)"],
+        "close_window": ["(?:zavři|zavřete|zavřít|ukonči|ukončete|ukončit|vypni|vypnout) (?:tohle |toto |to |aktuální )?okno", "(?:zavři|zavřete|zavřít) (?:to|tohle)"],
         "workspace": ["(?:přepni|přepnout|přepnu|přejdi|přejít|jdi|běž|skoč)(?: se)? na {ws} {n}", "(?:ukaž )?{ws} {n}"],
         "move_window": ["(?:přesuň|přesunout|dej|hoď|pošli)(?: tohle| toto| to| aktuální)?(?: okno)? na {ws} {n}"],
     },
@@ -245,7 +246,10 @@ def _compile(language):
     }
     compiled = []
     for kind in KINDS:
-        for template in grammar[kind]:
+        templates = grammar[kind]
+        if kind == "workspace" and language not in UNSPACED_LANGUAGES:
+            templates = templates + [ANY_SHORT_WORKSPACE_REQUEST]
+        for template in templates:
             pattern = folded(template)
             for placeholder, piece in pieces.items():
                 pattern = pattern.replace(placeholder, piece)
