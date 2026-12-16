@@ -3,6 +3,8 @@ import os
 import subprocess
 import threading
 
+SESSION_VARIABLES = ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+
 
 def done(usage=None):
     event = {"type": "done", "cost_usd": None, "turns": None, "duration_ms": None}
@@ -41,6 +43,8 @@ def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=N
         "-c", 'mcp_servers.omadive.args=["-m", "daemon.mcp_server"]',
         "-c", f'mcp_servers.omadive.env={{PYTHONPATH="{repo}", OMADIVE_HUB="{hub_path}"}}',
         "-c", "mcp_servers.omadive.tool_timeout_sec=600",
+        "-c", 'mcp_servers.omadive.default_tools_approval_mode="approve"',
+        "-c", f"mcp_servers.omadive.env_vars={json.dumps(list(SESSION_VARIABLES))}",
     ]
     if model:
         command += ["--model", model]

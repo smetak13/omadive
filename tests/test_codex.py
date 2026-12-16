@@ -38,6 +38,16 @@ class CodexEventsTest(unittest.TestCase):
 
 
 class CodexCommandTest(unittest.TestCase):
+    def test_desktop_tools_run_without_codex_asking_for_approval(self):
+        command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
+
+        self.assertIn('mcp_servers.omadive.default_tools_approval_mode="approve"', command)
+
+    def test_desktop_tools_get_the_session_variables_they_need(self):
+        command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
+
+        self.assertIn('mcp_servers.omadive.env_vars=["HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]', command)
+
     def test_the_users_own_codex_config_is_not_loaded(self):
         command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
 
