@@ -98,6 +98,7 @@ def busy_daemon(request):
     daemon.memory = FakeMemory()
     daemon.agent = FakeAgent()
     daemon.strings = Strings("en")
+    daemon.config = {"language": "en"}
     daemon.desktop = FakeDesktop()
     daemon.sent = []
     daemon.send = daemon.sent.append
@@ -115,6 +116,43 @@ class InterruptTest(unittest.TestCase):
         self.assertIn("open the browser", sent)
         self.assertIn("open firefox instead", sent)
         self.assertTrue(daemon.busy)
+
+
+class LaunchingDesktop(FakeDesktop):
+    def __init__(self):
+        self.launched = []
+
+    def launch(self, command):
+        self.launched.append(command)
+
+
+class InstantCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.catalog = Path(self.temp.name) / "apps.md"
+        self.catalog.write_text("# Installed apps\n\n- Spotify [spotify]: Music\n")
+        self.daemon = busy_daemon("")
+        self.daemon.busy = False
+        self.daemon.config = {"language": "cs"}
+        self.daemon.desktop = LaunchingDesktop()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_a_simple_command_runs_at_once_without_the_agent(self):
+        with mock.patch("daemon.omadive.APPS_PATH", self.catalog):
+            self.daemon.on_utterance("Otevři Spotify")
+
+        self.assertEqual(self.daemon.desktop.launched, ["gtk-launch spotify"])
+        self.assertEqual(self.daemon.agent.calls, [])
+        self.assertFalse(self.daemon.busy)
+
+    def test_a_command_it_cannot_resolve_goes_to_the_agent(self):
+        with mock.patch("daemon.omadive.APPS_PATH", self.catalog):
+            self.daemon.on_utterance("Otevři poslední e-mail od Anny")
+
+        self.assertEqual(self.daemon.desktop.launched, [])
+        self.assertEqual(self.daemon.agent.calls[0][0], "send")
 
 
 class RunNow:

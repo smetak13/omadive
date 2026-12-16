@@ -12,10 +12,11 @@ import wave
 from pathlib import Path
 
 from daemon.agent import ClaudeAgent
-from daemon.apps import update_catalog
+from daemon.apps import launch_ids, update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop, focused_app
 from daemon.hub import HubServer
+from daemon.instant import parse as parse_instant, run as run_instant
 from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
@@ -305,6 +306,8 @@ class Daemon:
             if self.busy and is_stop_command(text):
                 self._stop_locked()
                 return
+            if not self.busy and self._run_instant(text):
+                return
             if self.busy:
                 self.agent.stop()
                 text = interruption(self.request, text)
@@ -312,6 +315,15 @@ class Daemon:
                 self.send({"type": "task", "text": text})
             self.busy = True
         self._start_turn(text)
+
+    def _run_instant(self, text):
+        command = parse_instant(text, self.config["language"])
+        if command is None:
+            return False
+        try:
+            return run_instant(command, self.desktop, launch_ids(APPS_PATH))
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError):
+            return False
 
     def on_notice(self, text):
         with self.lock:

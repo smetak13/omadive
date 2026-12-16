@@ -8,6 +8,7 @@ HEADER = (
     "each time it starts; edit the descriptions freely. Start one with `gtk-launch <id>`, the id in brackets.\n\n"
 )
 LINE_ID = re.compile(r"^- .*? \[(.+?)\]:")
+LINE_NAME_AND_ID = re.compile(r"^- (.+?) \[(.+?)\]:")
 WEB_APP_URL = re.compile(r"omarchy-launch-webapp\s+\"?(\S+?)\"?(?:\s|$)")
 
 
@@ -74,3 +75,7 @@ def update_catalog(path, directories=None):
 
 def installed_app_lines(catalog):
     return [line for line in catalog.read_text().splitlines() if line.startswith("- ")]
+
+
+def launch_ids(catalog):
+    return dict(match.groups() for line in installed_app_lines(catalog) if (match := LINE_NAME_AND_ID.match(line)))

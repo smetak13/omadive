@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.apps import installed_app_lines, update_catalog
+from daemon.apps import installed_app_lines, launch_ids, update_catalog
 
 
 def desktop_file(directory, name, body):
@@ -83,3 +83,15 @@ class InstalledAppLinesTest(unittest.TestCase):
             catalog.write_text("# Installed apps\n\nIntro text.\n\n- Omacut [omacut]: Video Trimmer\n- Omamail [omamail]: Mail Client\n")
 
             self.assertEqual(installed_app_lines(catalog), ["- Omacut [omacut]: Video Trimmer", "- Omamail [omamail]: Mail Client"])
+
+
+class LaunchIdsTest(unittest.TestCase):
+    def test_maps_each_app_name_to_its_launch_id_even_after_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "apps.md"
+            catalog.write_text("# Installed apps\n\n- Google Maps [Google Maps]: web app\n- Files [org.gnome.Nautilus]: my edited note\n")
+
+            ids = launch_ids(catalog)
+
+        self.assertEqual(ids, {"Google Maps": "Google Maps", "Files": "org.gnome.Nautilus"})
+
