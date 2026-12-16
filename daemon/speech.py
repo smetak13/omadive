@@ -28,9 +28,10 @@ def multipart_body(fields, file_field, file_path):
 
 
 class Whisper:
-    def __init__(self, model_path, language):
+    def __init__(self, model_path, language, prompt):
         self.model_path = model_path
         self.language = language
+        self.prompt = prompt
         self.port = None
         self.process = None
 
@@ -39,7 +40,7 @@ class Whisper:
             return
         self.port = free_port()
         self.process = subprocess.Popen(
-            ["whisper-server", "-m", self.model_path, "--host", "127.0.0.1", "--port", str(self.port), "-l", self.language],
+            ["whisper-server", "-m", self.model_path, "--host", "127.0.0.1", "--port", str(self.port), "-l", self.language, "--prompt", self.prompt],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

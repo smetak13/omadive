@@ -16,7 +16,7 @@ from daemon.apps import launch_ids, update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop, focused_app
 from daemon.hub import HubServer
-from daemon.instant import parse as parse_instant, run as run_instant
+from daemon.instant import parse as parse_instant, run as run_instant, whisper_prompt
 from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
@@ -204,7 +204,6 @@ class Daemon:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.hub = HubServer(str(RUNTIME_DIR / f"hub-{os.getpid()}.sock"), self.respond)
         self.desktop = Desktop(pointer=None)
-        self.whisper = Whisper(config["whisper_model"], config["language"])
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
         self.jobs = Jobs(self.on_job_done)
@@ -212,6 +211,7 @@ class Daemon:
         self.conversation = []
         self.memory = Memory(MEMORY_PATH)
         update_catalog(APPS_PATH)
+        self.whisper = Whisper(config["whisper_model"], config["language"], whisper_prompt(config["language"], list(launch_ids(APPS_PATH))))
         self.instructions = (REPO / "daemon" / "system_prompt.md").read_text().replace("{language}", LANGUAGES[self.config["language"]])
         self.agent = self._make_agent()
 

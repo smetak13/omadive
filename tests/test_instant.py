@@ -1,6 +1,6 @@
 import unittest
 
-from daemon.instant import GRAMMAR, normalized, parse, run
+from daemon.instant import GRAMMAR, HINTS, normalized, parse, run, whisper_prompt
 from daemon.setup import LANGUAGES
 
 
@@ -78,6 +78,54 @@ class ParseEveryLanguageTest(unittest.TestCase):
         self.assertEqual(set(GRAMMAR), set(LANGUAGES))
 
 
+class MishearingTest(unittest.TestCase):
+    def test_czech_commands_as_whisper_actually_heard_them(self):
+        cases = [
+            ("Potvřit terminal.", ("open", "terminal")),
+            ("Otevřit browser.", ("open", "browser")),
+            ("Odtevři obsidien.", ("open", "obsidien")),
+            ("přepním na plochu 3", ("workspace", 3)),
+            ("Zavřit tohle ok.", ("close_window", None)),
+        ]
+        for text, command in cases:
+            self.assertEqual(parse(text, "cs"), command, text)
+
+    def test_czech_infinitives_work(self):
+        cases = [
+            ("Otevřít Obsidian", ("open", "obsidian")),
+            ("Zavřít okno", ("close_window", None)),
+            ("Přepnout na plochu 2", ("workspace", 2)),
+            ("Přesunout okno na plochu 4", ("move_window", 4)),
+        ]
+        for text, command in cases:
+            self.assertEqual(parse(text, "cs"), command, text)
+
+    def test_moving_without_naming_the_window_moves_the_focused_one(self):
+        command = parse("Přesuň na plochu 2", "cs")
+
+        self.assertEqual(command, ("move_window", 2))
+
+
+class WhisperPromptTest(unittest.TestCase):
+    def test_names_the_command_words_and_the_installed_apps(self):
+        prompt = whisper_prompt("cs", ["Obsidian", "WhatsApp"])
+
+        self.assertEqual(prompt, HINTS["cs"] + ", Obsidian, WhatsApp.")
+
+    def test_stays_short_with_many_apps(self):
+        prompt = whisper_prompt("en", [f"App number {index}" for index in range(200)])
+
+        self.assertLessEqual(len(prompt), 600)
+
+    def test_one_word_names_come_first_when_not_all_apps_fit(self):
+        prompt = whisper_prompt("en", [f"Long app name {index}" for index in range(100)] + ["Obsidian"])
+
+        self.assertIn("Obsidian", prompt)
+
+    def test_every_supported_language_has_a_hint(self):
+        self.assertEqual(set(HINTS), set(LANGUAGES))
+
+
 class FakeDesktop:
     def __init__(self, windows=()):
         self.windows = list(windows)
@@ -103,7 +151,7 @@ def window(address, window_class, focused=False):
     return {"address": address, "class": window_class, "title": "", "monitor": "DP-1", "workspace": "1", "focused": focused}
 
 
-APPS = {"Google Maps": "Google Maps", "Spotify": "spotify"}
+APPS = {"Google Maps": "Google Maps", "Spotify": "spotify", "Obsidian": "obsidian", "Notion": "notion", "Motion": "motion"}
 
 
 class RunTest(unittest.TestCase):
@@ -165,6 +213,30 @@ class RunTest(unittest.TestCase):
         done = run(("move_window", 3), desktop, APPS)
 
         self.assertFalse(done)
+
+
+class RunMisheardNamesTest(unittest.TestCase):
+    def test_opens_the_one_app_whose_name_is_close(self):
+        desktop = FakeDesktop()
+
+        done = run(("open", "obsidien"), desktop, APPS)
+
+        self.assertTrue(done)
+        self.assertEqual(desktop.calls, [("launch", "gtk-launch obsidian")])
+
+    def test_two_equally_close_apps_are_left_to_the_agent(self):
+        desktop = FakeDesktop()
+
+        done = run(("open", "lotion"), desktop, APPS)
+
+        self.assertFalse(done)
+
+    def test_closes_an_app_whose_name_was_misheard(self):
+        desktop = FakeDesktop([window("0x1", "obsidian"), window("0x2", "firefox")])
+
+        run(("close", "obsidien"), desktop, APPS)
+
+        self.assertEqual(desktop.calls, [("close_window", "0x1")])
 
 
 if __name__ == "__main__":

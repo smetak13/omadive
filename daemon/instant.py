@@ -1,10 +1,14 @@
 import re
 import shlex
 import unicodedata
+from difflib import SequenceMatcher, get_close_matches
 
 from daemon.desktop import app_name
 
 WORKSPACE_LIMIT = 10
+SIMILARITY = 0.8
+MIN_CORRECTED_LENGTH = 4
+PROMPT_LIMIT = 600
 UNSPACED_LANGUAGES = {"ja", "ko", "zh"}
 KINDS = ("move_window", "workspace", "close_window", "close", "open")
 
@@ -23,11 +27,11 @@ GRAMMAR = {
         "polite": ["prosím", "můžeš", "mohl bys", "mohla bys", "hele", "omadive", "teď", "okej", "ok"],
         "workspace_words": ["plochu", "plocha", "ploše", "pracovní plochu", "pracovní plocha"],
         "numbers": ["jedna|jednu|jedničku", "dva|dvě|dvojku", "tři|trojku", "čtyři|čtyřku", "pět|pětku", "šest|šestku", "sedm|sedmičku", "osm|osmičku", "devět|devítku", "deset|desítku"],
-        "open": ["(?:otevři|otevřete|spusť|spusťte|zapni|pusť) {app}"],
-        "close": ["(?:zavři|zavřete|ukonči|ukončete|vypni) {app}"],
-        "close_window": ["zavři (?:tohle |toto |to |aktuální )?okno", "zavři (?:to|tohle)"],
-        "workspace": ["(?:přepni|přejdi|jdi|běž|skoč)(?: se)? na {ws} {n}", "(?:ukaž )?{ws} {n}"],
-        "move_window": ["(?:přesuň|dej|hoď|pošli) (?:tohle |toto |to |aktuální )?okno na {ws} {n}", "(?:přesuň|dej|hoď|pošli) (?:to|tohle) na {ws} {n}"],
+        "open": ["(?:otevři|otevřete|otevřít|spusť|spusťte|spustit|zapni|zapnout|pusť) {app}"],
+        "close": ["(?:zavři|zavřete|zavřít|ukonči|ukončete|ukončit|vypni|vypnout) {app}"],
+        "close_window": ["(?:zavři|zavřít) (?:tohle |toto |to |aktuální )?okno", "(?:zavři|zavřít) (?:to|tohle)"],
+        "workspace": ["(?:přepni|přepnout|přepnu|přejdi|přejít|jdi|běž|skoč)(?: se)? na {ws} {n}", "(?:ukaž )?{ws} {n}"],
+        "move_window": ["(?:přesuň|přesunout|dej|hoď|pošli)(?: tohle| toto| to| aktuální)?(?: okno)? na {ws} {n}"],
     },
     "de": {
         "polite": ["bitte", "kannst du", "könntest du", "hey omadive", "omadive", "hey", "jetzt", "mal", "okay", "ok"],
@@ -177,6 +181,34 @@ GRAMMAR = {
     },
 }
 
+HINTS = {
+    "en": "open, close, quit, window, workspace, desktop, go to workspace, move window",
+    "cs": "otevři, zavři, okno, plocha, plochu, přepni na plochu, přesuň okno na plochu",
+    "de": "öffne, schließe, Fenster, Arbeitsbereich, wechsle zu, verschiebe das Fenster",
+    "es": "abre, cierra, ventana, escritorio, ve al escritorio, mueve la ventana",
+    "fr": "ouvre, ferme, fenêtre, bureau, va sur le bureau, déplace la fenêtre",
+    "it": "apri, chiudi, finestra, desktop, vai al desktop, sposta la finestra",
+    "nl": "open, sluit, venster, werkruimte, ga naar werkruimte, verplaats het venster",
+    "pl": "otwórz, zamknij, okno, pulpit, przejdź na pulpit, przenieś okno",
+    "pt": "abre, fecha, janela, área de trabalho, vai para a área de trabalho, move a janela",
+    "sv": "öppna, stäng, fönstret, arbetsyta, gå till arbetsyta, flytta fönstret",
+    "tr": "aç, kapat, pencere, çalışma alanı, geç, taşı",
+    "uk": "відкрий, закрий, вікно, робочий стіл, перейди на робочий стіл, перемісти вікно",
+    "ru": "открой, закрой, окно, рабочий стол, перейди на рабочий стол, перемести окно",
+    "ja": "開いて、閉じて、ウィンドウ、ワークスペース、移動して",
+    "ko": "열어줘, 닫아줘, 창, 워크스페이스, 이동해줘",
+    "zh": "打开，关闭，窗口，工作区，切换到工作区",
+}
+
+
+def whisper_prompt(language, app_names):
+    prompt = HINTS[language]
+    for name in sorted(app_names, key=lambda name: len(name.split())):
+        if len(prompt) + len(name) + 3 > PROMPT_LIMIT:
+            break
+        prompt += f", {name}"
+    return prompt + "."
+
 
 def folded(text):
     decomposed = unicodedata.normalize("NFKD", text.casefold())
@@ -227,11 +259,32 @@ def _compile(language):
 PATTERNS = {language: _compile(language) for language in GRAMMAR}
 
 
+def _vocabulary(language):
+    grammar = GRAMMAR[language]
+    phrases = [template for kind in KINDS for template in grammar[kind]]
+    phrases += grammar["polite"] + grammar.get("articles", []) + grammar["workspace_words"] + ["|".join(grammar["numbers"])]
+    words = {word for phrase in phrases for word in re.findall(r"\w+", folded(phrase))}
+    return sorted(word for word in words - {"app", "ws"} if len(word) >= 3 and not word.isdigit())
+
+
+VOCABULARY = {language: _vocabulary(language) for language in GRAMMAR if language not in UNSPACED_LANGUAGES}
+
+
+def _corrected(words, vocabulary):
+    def correct(word):
+        if len(word) < MIN_CORRECTED_LENGTH or word in vocabulary:
+            return word
+        return next(iter(get_close_matches(word, vocabulary, 1, SIMILARITY)), word)
+    return " ".join(correct(word) for word in words.split())
+
+
 def parse(text, language):
     words = normalized(text)
     for candidate in dict.fromkeys([language, "en"]):
         filler, patterns = PATTERNS[candidate]
-        spoken = " ".join(filler.sub(" ", words).split()) if filler else words
+        spoken = words
+        if candidate in VOCABULARY:
+            spoken = " ".join(filler.sub(" ", _corrected(words, VOCABULARY[candidate])).split())
         for kind, pattern in patterns:
             match = pattern.fullmatch(spoken)
             if not match:
@@ -249,6 +302,15 @@ def _compact(name):
     return normalized(name).replace(" ", "")
 
 
+def _closest(spoken, names):
+    target = _compact(spoken)
+    exact = [name for name in names if _compact(name) == target]
+    if exact:
+        return exact[0]
+    close = [name for name in names if SequenceMatcher(None, target, _compact(name)).ratio() >= SIMILARITY]
+    return close[0] if len(close) == 1 else None
+
+
 def _focused_address(desktop):
     return next((window["address"] for window in desktop.list_windows()["windows"] if window["focused"]), None)
 
@@ -256,16 +318,19 @@ def _focused_address(desktop):
 def run(command, desktop, apps):
     kind, value = command
     if kind == "open":
-        app_id = next((app_id for name, app_id in apps.items() if _compact(name) == _compact(value)), None)
-        if app_id is None:
+        name = _closest(value, apps)
+        if name is None:
             return False
-        desktop.launch(f"gtk-launch {shlex.quote(app_id)}")
+        desktop.launch(f"gtk-launch {shlex.quote(apps[name])}")
     elif kind == "close":
-        windows = desktop.list_windows()["windows"]
-        addresses = [window["address"] for window in windows if _compact(value) in (_compact(app_name(window["class"])), _compact(window["class"]))]
-        if not addresses:
+        windows_by_name = {}
+        for window in desktop.list_windows()["windows"]:
+            for name in {_compact(app_name(window["class"])), _compact(window["class"])}:
+                windows_by_name.setdefault(name, []).append(window["address"])
+        name = _closest(value, windows_by_name)
+        if name is None:
             return False
-        for address in addresses:
+        for address in windows_by_name[name]:
             desktop.close_window(address)
     elif kind == "workspace":
         desktop.show_workspace(value)

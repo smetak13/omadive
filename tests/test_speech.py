@@ -1,6 +1,8 @@
 import unittest
+from unittest import mock
 
 from daemon.omadive import clean_transcript, is_noise, is_speech
+from daemon.speech import Whisper
 
 
 class IsSpeechTest(unittest.TestCase):
@@ -31,6 +33,15 @@ class IsNoiseTest(unittest.TestCase):
     def test_clear_speech_is_not_noise(self):
         for text in ["Open Spotify and play some jazz", "No.", "Yeah."]:
             self.assertFalse(is_noise(text), text)
+
+
+class WhisperStartTest(unittest.TestCase):
+    def test_starts_the_server_with_the_hint_as_its_initial_prompt(self):
+        with mock.patch("daemon.speech.subprocess.Popen") as popen:
+            Whisper("/models/small.bin", "cs", "otevři, Obsidian.").start()
+
+        arguments = popen.call_args.args[0]
+        self.assertEqual(arguments[arguments.index("--prompt") + 1], "otevři, Obsidian.")
 
 
 if __name__ == "__main__":
