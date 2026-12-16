@@ -9,6 +9,7 @@
   "settings.install": "Installeren",
   "settings.installSpeech": "Spraakherkenning installeren",
   "settings.language": "Taal",
+  "settings.model": "Model",
   "daemon.needsWhisper": "Spraakherkenning heeft whisper-cpp nodig. Klik met rechts op het Omadive-pictogram in de balk om het te installeren.",
   "daemon.downloading": "Spraakmodel wordt eenmalig gedownload (190 MB)…",
   "daemon.downloadFailed": "Spraakmodel kon niet worden gedownload: %1",

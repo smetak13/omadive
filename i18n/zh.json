@@ -9,6 +9,7 @@
   "settings.install": "安装",
   "settings.installSpeech": "安装语音识别",
   "settings.language": "语言",
+  "settings.model": "模型",
   "daemon.needsWhisper": "语音识别需要 whisper-cpp。右键点击栏中的 Omadive 图标进行安装。",
   "daemon.downloading": "正在下载语音模型（190 MB），仅需一次…",
   "daemon.downloadFailed": "无法下载语音模型：%1",

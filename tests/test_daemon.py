@@ -7,7 +7,7 @@ from unittest import mock
 
 from daemon.strings import Strings
 
-from daemon.omadive import CONTEXT_BUDGET, Daemon, action_status, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -28,6 +28,17 @@ class IsCloseCommandTest(unittest.TestCase):
     def test_closing_an_app_is_not_closing_omadive(self):
         for text in ["Close this application.", "Quit Spotify", "Close the tab and turn off the music"]:
             self.assertFalse(is_close_command(text), text)
+
+
+class LoadConfigTest(unittest.TestCase):
+    def test_each_provider_gets_its_default_model_unless_one_is_chosen(self):
+        logged_in = {"claude": {"installed": True, "loggedIn": True}, "codex": {"installed": True, "loggedIn": True}}
+        cases = [({"backend": "codex"}, "gpt-6-luna"), ({"backend": "claude"}, "sonnet"), ({"backend": "claude", "model": "opus"}, "opus")]
+        for saved, model in cases:
+            with mock.patch("daemon.omadive.read_config", return_value=saved), mock.patch("daemon.omadive.provider_status", return_value=logged_in):
+                config = load_config()
+
+            self.assertEqual(config["model"], model, saved)
 
 
 class HigherEffortTest(unittest.TestCase):

@@ -14,6 +14,8 @@ WHISPER_MODEL_PATH = HOME / ".local" / "share" / "omadive" / "ggml-small-q5_1.bi
 WHISPER_MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
 WHISPER_MODEL_SHA256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
 BACKENDS = ("claude", "codex")
+DEFAULT_MODELS = {"claude": "sonnet", "codex": "gpt-6-luna"}
+CLAUDE_MODELS = ("sonnet", "opus", "fable", "haiku")
 LANGUAGES = {
     "en": "English",
     "cs": "Čeština",
@@ -79,15 +81,37 @@ def choose_backend(configured, providers):
     return next((name for name in BACKENDS if providers[name]["loggedIn"]), BACKENDS[0])
 
 
+def claude_models():
+    return [{"id": model, "name": model.capitalize()} for model in CLAUDE_MODELS]
+
+
+def codex_models(catalog):
+    try:
+        listed = [model for model in json.loads(catalog)["models"] if model.get("visibility") == "list"]
+    except (ValueError, KeyError, TypeError):
+        listed = []
+    listed.sort(key=lambda model: (model["slug"] != DEFAULT_MODELS["codex"], model.get("priority", 0)))
+    return [{"id": model["slug"], "name": model.get("display_name") or model["slug"]} for model in listed] or [{"id": DEFAULT_MODELS["codex"], "name": DEFAULT_MODELS["codex"]}]
+
+
+def available_models(backend):
+    if backend == "claude":
+        return claude_models()
+    executable = find("codex")
+    return codex_models(_run([executable, "debug", "models"])[1] if executable else "")
+
+
 def read_config(path=CONFIG_PATH):
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def save_setting(path, key, value):
-    if value not in SETTINGS.get(key, ()):
+def save_setting(path, key, value, models=()):
+    if value not in (models if key == "model" else SETTINGS.get(key, ())):
         raise ValueError(f"{key} cannot be set to {value}")
     config = read_config(path)
     config[key] = value
+    if key == "backend":
+        config.pop("model", None)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(config, indent=2) + "\n")
 
@@ -114,9 +138,12 @@ def status():
     config = read_config()
     providers = provider_status()
     ocr_code = OCR_CODES[config.get("language", "en")]
+    backend = choose_backend(config.get("backend", ""), providers)
     return {
         "providers": providers,
-        "backend": choose_backend(config.get("backend", ""), providers),
+        "backend": backend,
+        "model": config.get("model") or DEFAULT_MODELS[backend],
+        "models": available_models(backend),
         "language": config.get("language", "en"),
         "languages": [{"code": code, "name": name} for code, name in LANGUAGES.items()],
         "whisperInstalled": bool(shutil.which("whisper-server")),
@@ -128,9 +155,13 @@ def main():
     if sys.argv[1:2] == ["status"]:
         print(json.dumps(status(), ensure_ascii=False))
     elif sys.argv[1:2] == ["set"] and len(sys.argv) == 4:
-        save_setting(CONFIG_PATH, sys.argv[2], sys.argv[3])
+        key, value = sys.argv[2], sys.argv[3]
+        models = []
+        if key == "model":
+            models = [model["id"] for model in available_models(choose_backend(read_config().get("backend", ""), provider_status()))]
+        save_setting(CONFIG_PATH, key, value, models)
     else:
-        sys.exit("usage: python3 -m daemon.setup status | set <backend|language> <value>")
+        sys.exit("usage: python3 -m daemon.setup status | set <backend|language|model> <value>")
 
 
 if __name__ == "__main__":

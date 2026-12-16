@@ -9,6 +9,7 @@
   "settings.install": "Instalar",
   "settings.installSpeech": "Instalar reconhecimento de voz",
   "settings.language": "Idioma",
+  "settings.model": "Modelo",
   "daemon.needsWhisper": "O reconhecimento de voz precisa do whisper-cpp. Clica com o botão direito no ícone do Omadive na barra para o instalar.",
   "daemon.downloading": "A transferir o modelo de voz (190 MB), só uma vez…",
   "daemon.downloadFailed": "Não foi possível transferir o modelo de voz: %1",

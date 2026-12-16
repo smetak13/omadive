@@ -9,6 +9,7 @@
   "settings.install": "インストール",
   "settings.installSpeech": "音声認識をインストール",
   "settings.language": "言語",
+  "settings.model": "モデル",
   "daemon.needsWhisper": "音声認識には whisper-cpp が必要です。バーの Omadive アイコンを右クリックしてインストールしてください。",
   "daemon.downloading": "音声モデル（190 MB）を一度だけダウンロードしています…",
   "daemon.downloadFailed": "音声モデルをダウンロードできませんでした: %1",

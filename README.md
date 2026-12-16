@@ -46,9 +46,9 @@ Right-click the comet in the bar for settings; it closes when the pointer leaves
 
 ## Settings
 
-The bar's right-click menu sets the provider and the language. Omadive listens, answers, asks for confirmation and shows its own text (settings, hints, errors) in that language, independently of Omarchy's language: English, Czech, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Swedish, Turkish, Ukrainian, Russian, Japanese, Korean or Chinese. These are languages Whisper small recognises well and that have spoken yes and no words for confirmations.
+The bar's right-click menu sets the provider, its model and the language. The model list starts with the default, Sonnet for Claude and GPT-6-Luna for Codex, followed by the other models the provider offers (for Codex, the ones its catalog lists for your account); switching the provider goes back to its default. Omadive listens, answers, asks for confirmation and shows its own text (settings, hints, errors) in that language, independently of Omarchy's language: English, Czech, German, Spanish, French, Italian, Dutch, Polish, Portuguese, Swedish, Turkish, Ukrainian, Russian, Japanese, Korean or Chinese. These are languages Whisper small recognises well and that have spoken yes and no words for confirmations.
 
-Everything is stored in `~/.config/omadive/config.json`, which also takes `model` (default `sonnet` for Claude, Codex's own default otherwise), `effort` (default `low`; for a complex task the agent asks for one level more and resumes its session at it) and `whisper_model` (a path to another ggml Whisper model). Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
+Everything is stored in `~/.config/omadive/config.json`, which also takes `effort` (default `low`; for a complex task the agent asks for one level more and resumes its session at it) and `whisper_model` (a path to another ggml Whisper model). Each finished request is logged with its duration and cost to `~/.local/state/omadive/usage.jsonl`.
 
 ## Development
 

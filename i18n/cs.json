@@ -9,6 +9,7 @@
   "settings.install": "Nainstalovat",
   "settings.installSpeech": "Nainstalovat rozpoznávání řeči",
   "settings.language": "Jazyk",
+  "settings.model": "Model",
   "daemon.needsWhisper": "Rozpoznávání řeči potřebuje whisper-cpp. Klikni pravým tlačítkem na ikonu Omadive v liště a nainstaluj ho.",
   "daemon.downloading": "Stahuji model řeči (190 MB), jen jednou…",
   "daemon.downloadFailed": "Model řeči se nepodařilo stáhnout: %1",

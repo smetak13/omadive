@@ -9,6 +9,7 @@
   "settings.install": "Installieren",
   "settings.installSpeech": "Spracherkennung installieren",
   "settings.language": "Sprache",
+  "settings.model": "Modell",
   "daemon.needsWhisper": "Die Spracherkennung braucht whisper-cpp. Klicke mit rechts auf das Omadive-Symbol in der Leiste, um es zu installieren.",
   "daemon.downloading": "Sprachmodell wird einmalig geladen (190 MB)…",
   "daemon.downloadFailed": "Sprachmodell konnte nicht geladen werden: %1",

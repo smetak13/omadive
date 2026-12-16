@@ -9,6 +9,7 @@
   "settings.install": "Встановити",
   "settings.installSpeech": "Встановити розпізнавання мовлення",
   "settings.language": "Мова",
+  "settings.model": "Модель",
   "daemon.needsWhisper": "Для розпізнавання мовлення потрібен whisper-cpp. Клацни правою кнопкою на значку Omadive на панелі, щоб встановити його.",
   "daemon.downloading": "Завантаження мовної моделі (190 МБ), лише раз…",
   "daemon.downloadFailed": "Не вдалося завантажити мовну модель: %1",

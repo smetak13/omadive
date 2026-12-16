@@ -11,6 +11,7 @@
   "settings.install": "Install",
   "settings.installSpeech": "Install speech recognition",
   "settings.language": "Language",
+  "settings.model": "Model",
   "daemon.needsWhisper": "Speech needs whisper-cpp. Right-click the Omadive icon in the bar to install it.",
   "daemon.downloading": "Downloading the speech model (190 MB) once…",
   "daemon.downloadFailed": "Could not download the speech model: %1",

@@ -9,6 +9,7 @@
   "settings.install": "Installera",
   "settings.installSpeech": "Installera taligenkänning",
   "settings.language": "Språk",
+  "settings.model": "Modell",
   "daemon.needsWhisper": "Taligenkänning kräver whisper-cpp. Högerklicka på Omadive-ikonen i fältet för att installera det.",
   "daemon.downloading": "Laddar ner talmodellen (190 MB) en gång…",
   "daemon.downloadFailed": "Det gick inte att ladda ner talmodellen: %1",

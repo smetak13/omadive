@@ -9,6 +9,7 @@
   "settings.install": "Yükle",
   "settings.installSpeech": "Konuşma tanımayı yükle",
   "settings.language": "Dil",
+  "settings.model": "Model",
   "daemon.needsWhisper": "Konuşma tanıma için whisper-cpp gerekir. Yüklemek için çubuktaki Omadive simgesine sağ tıkla.",
   "daemon.downloading": "Konuşma modeli bir kez indiriliyor (190 MB)…",
   "daemon.downloadFailed": "Konuşma modeli indirilemedi: %1",

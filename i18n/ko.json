@@ -9,6 +9,7 @@
   "settings.install": "설치",
   "settings.installSpeech": "음성 인식 설치",
   "settings.language": "언어",
+  "settings.model": "모델",
   "daemon.needsWhisper": "음성 인식에는 whisper-cpp가 필요합니다. 바의 Omadive 아이콘을 오른쪽 클릭해 설치하세요.",
   "daemon.downloading": "음성 모델(190 MB)을 한 번만 내려받는 중…",
   "daemon.downloadFailed": "음성 모델을 내려받지 못했습니다: %1",

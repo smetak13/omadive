@@ -177,6 +177,25 @@ BarWidget {
           }
         }
 
+        Label { text: strings.t("settings.model"); font.bold: true; topPadding: Style.space(4) }
+
+        Flow {
+          width: parent.width
+          spacing: Style.space(4)
+
+          Repeater {
+            model: root.setup ? root.setup.models : []
+
+            Button {
+              required property var modelData
+              text: modelData.name
+              bordered: true
+              selected: root.setup.model === modelData.id
+              onClicked: root.save("model", modelData.id)
+            }
+          }
+        }
+
         Button {
           visible: !!root.setup && !root.setup.whisperInstalled
           text: strings.t("settings.installSpeech")

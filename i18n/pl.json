@@ -9,6 +9,7 @@
   "settings.install": "Zainstaluj",
   "settings.installSpeech": "Zainstaluj rozpoznawanie mowy",
   "settings.language": "Język",
+  "settings.model": "Model",
   "daemon.needsWhisper": "Rozpoznawanie mowy wymaga whisper-cpp. Kliknij prawym przyciskiem ikonę Omadive na pasku, aby je zainstalować.",
   "daemon.downloading": "Pobieranie modelu mowy (190 MB), tylko raz…",
   "daemon.downloadFailed": "Nie udało się pobrać modelu mowy: %1",
