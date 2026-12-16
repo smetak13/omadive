@@ -84,6 +84,16 @@ class SegmenterTest(unittest.TestCase):
         self.assertGreater(speaking, 0.3)
         self.assertEqual(segmenter.loudness(), 1)
 
+    def test_speech_right_after_the_microphone_start_up_burst_is_heard_from_its_first_word(self):
+        segmenter = Segmenter()
+        start_up_burst = [frame(32000 - i * 1000) for i in range(30)]
+        feed(segmenter, start_up_burst + [frame(400)] * 10)
+
+        events = feed(segmenter, [frame(3000)] * 40 + [frame(400)] * 40)
+
+        self.assertEqual([event[0] for event in events], ["start", "utterance"])
+        self.assertGreaterEqual(len(events[-1][1]), 40 * FRAME_BYTES)
+
     def test_very_long_speech_is_cut(self):
         events = feed(self.segmenter, [frame(5000)] * 1200)
 

@@ -15,6 +15,7 @@ PREROLL_MS = 300
 MIN_SPEECH_MS = 150
 MAX_UTTERANCE_MS = 30000
 FLOOR_ADAPTATION = 0.03
+FLOOR_FALL = 0.5
 LOUDNESS_SPAN = 4
 
 
@@ -47,7 +48,8 @@ class Segmenter:
             self.floor = level
         if self.speaking:
             return self._continue(frame, level)
-        self.floor += (level - self.floor) * FLOOR_ADAPTATION
+        rate = FLOOR_FALL if level < self.floor else FLOOR_ADAPTATION
+        self.floor += (level - self.floor) * rate
         self.preroll.append(frame)
         self.loud_run = self.loud_run + 1 if level > self.threshold() else 0
         if self.loud_run < START_FRAMES:
