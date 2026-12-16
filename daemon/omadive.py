@@ -21,7 +21,7 @@ from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
 from daemon.safety import reply_intent
-from daemon.setup import LANGUAGES, WHISPER_MODEL_PATH, available_models, default_model, choose_backend, download_whisper_model, find, provider_status, read_config
+from daemon.setup import LANGUAGES, WHISPER_MODEL_PATH, available_models, default_model, choose_backend, download_whisper_model, find, pointer_allowed, provider_status, read_config
 from daemon.speech import Whisper
 from daemon.strings import Strings
 from daemon.vad import RATE
@@ -444,6 +444,9 @@ class Daemon:
         if op == "tell":
             self.send({"type": "tell", "text": request.get("message", "")})
             return {}
+        if op == "pointer_unavailable":
+            self.tell_how_to_allow_clicking()
+            return {}
         if op == "escalate":
             threading.Timer(ESCALATE_DELAY_SECONDS, self._escalate).start()
             return {}
@@ -529,6 +532,13 @@ class Daemon:
             self.stop()
             self.agent.reset()
 
+    def tell_how_to_allow_clicking(self):
+        self.send({"type": "tell", "text": self.strings.t("daemon.needsPointer")})
+
+    def hint_pointer_access(self):
+        if not pointer_allowed():
+            self.tell_how_to_allow_clicking()
+
     def _start_listening(self):
         if not find("whisper-server"):
             self.send({"type": "error", "text": self.strings.t("daemon.needsWhisper")})
@@ -552,6 +562,7 @@ class Daemon:
         provider = self.config["providers"][self.config["backend"]]
         if provider["loggedIn"]:
             self.agent.warm()
+            self.hint_pointer_access()
         else:
             self.send({"type": "error", "text": self.strings.t("daemon.notSetUp", PROVIDER_NAMES[self.config["backend"]])})
         self.mic("off")

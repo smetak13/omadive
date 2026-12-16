@@ -39,6 +39,7 @@ OCR_CODES = {
     "pt": "por", "sv": "swe", "tr": "tur", "uk": "ukr", "ru": "rus", "ja": "jpn", "ko": "kor", "zh": "chi_sim",
 }
 TESSDATA = Path("/usr/share/tessdata")
+UINPUT = Path("/dev/uinput")
 SETTINGS = {"backend": BACKENDS, "language": tuple(LANGUAGES), "sound": ("on", "off")}
 STATUS_TIMEOUT_SECONDS = 10
 
@@ -138,6 +139,10 @@ def installed_ocr_codes():
     return {path.name.removesuffix(".traineddata") for path in TESSDATA.glob("*.traineddata")}
 
 
+def pointer_allowed(path=UINPUT):
+    return os.access(path, os.W_OK)
+
+
 def status():
     config = read_config()
     providers = provider_status()
@@ -153,6 +158,7 @@ def status():
         "sound": config.get("sound", "on"),
         "languages": [{"code": code, "name": name} for code, name in LANGUAGES.items()],
         "whisperInstalled": bool(shutil.which("whisper-server")),
+        "pointerAllowed": pointer_allowed(),
         "ocrPackage": "" if ocr_code in installed_ocr_codes() else f"tesseract-data-{ocr_code}",
     }
 

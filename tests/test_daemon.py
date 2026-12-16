@@ -450,3 +450,28 @@ class SoundTest(unittest.TestCase):
         self.daemon.respond({"op": "ask", "question": "Which video?"})
 
         self.assertEqual(self.played, [])
+
+
+class PointerAccessHintTest(unittest.TestCase):
+    def test_without_access_to_the_virtual_mouse_it_says_how_to_allow_clicking(self):
+        daemon = busy_daemon("")
+
+        with mock.patch("daemon.omadive.pointer_allowed", return_value=False):
+            daemon.hint_pointer_access()
+
+        self.assertEqual(daemon.sent, [{"type": "tell", "text": Strings("en").t("daemon.needsPointer")}])
+
+    def test_with_access_it_says_nothing(self):
+        daemon = busy_daemon("")
+
+        with mock.patch("daemon.omadive.pointer_allowed", return_value=True):
+            daemon.hint_pointer_access()
+
+        self.assertEqual(daemon.sent, [])
+
+    def test_a_failed_click_shows_how_to_allow_clicking(self):
+        daemon = busy_daemon("click the button")
+
+        daemon.respond({"op": "pointer_unavailable"})
+
+        self.assertEqual(daemon.sent, [{"type": "tell", "text": Strings("en").t("daemon.needsPointer")}])

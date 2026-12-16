@@ -13,6 +13,8 @@ BarWidget {
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
   readonly property var providerNames: ({ claude: "Claude", codex: "OpenAI Codex" })
   readonly property var loginCommands: ({ claude: "claude auth login", codex: "codex login" })
+  readonly property string allowPointerCommand: "sudo install -m 644 '" + pluginDir + "udev/70-omadive-uinput.rules' /etc/udev/rules.d/"
+    + " && sudo udevadm control --reload && sudo udevadm trigger --settle --name-match=uinput"
 
   property bool settingsOpen: false
   property var setup: null
@@ -204,6 +206,16 @@ BarWidget {
           accent: Commons.Color.urgent
           borderSpec: Border.flat(Commons.Color.urgent, 1)
           onClicked: root.runInTerminal("omarchy-pkg-add whisper-cpp")
+        }
+
+        Button {
+          visible: !!root.setup && !root.setup.pointerAllowed
+          text: strings.t("settings.allowClicking")
+          bordered: true
+          foreground: Commons.Color.urgent
+          accent: Commons.Color.urgent
+          borderSpec: Border.flat(Commons.Color.urgent, 1)
+          onClicked: root.runInTerminal(root.allowPointerCommand)
         }
 
         Label { text: strings.t("settings.language"); font.bold: true; topPadding: Style.space(4) }

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.setup import OCR_CODES, LANGUAGES, choose_backend, claude_logged_in, claude_models, codex_logged_in, codex_models, default_model, save_setting
+from daemon.setup import OCR_CODES, LANGUAGES, choose_backend, claude_logged_in, claude_models, codex_logged_in, codex_models, default_model, pointer_allowed, save_setting
 
 
 class LoginStatusTest(unittest.TestCase):
@@ -123,3 +123,12 @@ class OcrCodesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PointerAllowedTest(unittest.TestCase):
+    def test_a_writable_device_is_allowed(self):
+        with tempfile.NamedTemporaryFile() as device:
+            self.assertTrue(pointer_allowed(Path(device.name)))
+
+    def test_a_missing_device_is_not_allowed(self):
+        self.assertFalse(pointer_allowed(Path("/nonexistent/uinput")))

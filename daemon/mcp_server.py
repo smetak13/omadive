@@ -6,6 +6,7 @@ import sys
 
 from daemon.apps import installed_app_lines
 from daemon.files import edit_file, path_risk, read_file, write_file
+from daemon.pointer import PointerUnavailable
 from daemon.safety import command_risk
 
 SERVER_INFO = {"name": "omadive-desktop", "version": "0.1.0"}
@@ -415,6 +416,8 @@ def handle_message(desktop, hub, memory, jobs, message):
         try:
             result = {"content": with_user_messages(hub, call_tool(desktop, hub, memory, jobs, params.get("name"), params.get("arguments") or {}))}
         except Exception as error:
+            if isinstance(error, PointerUnavailable):
+                hub.request({"op": "pointer_unavailable"})
             result = {"content": [text(f"{type(error).__name__}: {error}")], "isError": True}
     else:
         return {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": f"method not found: {method}"}}

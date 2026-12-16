@@ -5,6 +5,7 @@ from pathlib import Path
 from daemon.desktop import Frame
 from daemon.mcp_server import HubJobs, handle_message
 from daemon.memory import Memory
+from daemon.pointer import PointerUnavailable
 
 
 class FakeDesktop:
@@ -89,6 +90,11 @@ class FakeHub:
         if payload["op"] == "ask":
             return {"reply": self.reply}
         return {}
+
+
+class NoPointerDesktop(FakeDesktop):
+    def click(self, x, y, button="left", count=1):
+        raise PointerUnavailable("no access")
 
 
 class HandleMessageTest(unittest.TestCase):
@@ -393,3 +399,14 @@ class HubJobsTest(unittest.TestCase):
 
         self.assertEqual(HubJobs(hub).status(4), "job 4: running")
         self.assertEqual(hub.requests, [{"op": "job_status", "id": 4}])
+
+
+class PointerUnavailableTest(unittest.TestCase):
+    def test_a_click_without_mouse_access_makes_the_daemon_tell_the_user(self):
+        hub = FakeHub()
+        message = {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "click", "arguments": {"x": 1, "y": 2}}}
+
+        response = handle_message(NoPointerDesktop(), hub, None, None, message)
+
+        self.assertTrue(response["result"]["isError"])
+        self.assertIn({"op": "pointer_unavailable"}, hub.requests)

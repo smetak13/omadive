@@ -22,11 +22,26 @@ BUS_USB = 0x03
 
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 WHEEL = {"up": (REL_WHEEL, 1), "down": (REL_WHEEL, -1), "left": (REL_HWHEEL, -1), "right": (REL_HWHEEL, 1)}
+NO_ACCESS = (
+    "Omadive has no access to the virtual mouse (/dev/uinput), so it cannot click, drag or scroll. "
+    "Omadive has already shown the user how to allow it. Do the task without the mouse if the keyboard can, otherwise stop."
+)
+
+
+class PointerUnavailable(Exception):
+    pass
 
 
 class VirtualPointer:
     def __init__(self, path="/dev/uinput"):
-        self.fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+        self.path = path
+        self.fd = None
+
+    def _open(self):
+        try:
+            self.fd = os.open(self.path, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError as error:
+            raise PointerUnavailable(NO_ACCESS) from error
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
         for code in BUTTONS.values():
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
@@ -39,6 +54,8 @@ class VirtualPointer:
         time.sleep(0.3)
 
     def _emit(self, event_type, code, value):
+        if self.fd is None:
+            self._open()
         now = time.time()
         seconds = int(now)
         os.write(self.fd, struct.pack("llHHi", seconds, int((now - seconds) * 1_000_000), event_type, code, value))
@@ -67,5 +84,7 @@ class VirtualPointer:
             time.sleep(0.02)
 
     def close(self):
+        if self.fd is None:
+            return
         fcntl.ioctl(self.fd, UI_DEV_DESTROY)
         os.close(self.fd)
