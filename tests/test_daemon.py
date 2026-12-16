@@ -329,13 +329,17 @@ class ActionStatusTest(unittest.TestCase):
         cases = [
             ("run_command", {"command": "cd ~/Videos && ffmpeg -i a.mp4 b.mp4"}, "Running ffmpeg"),
             ("launch_app", {"command": "omacut ~/Videos/a.mp4"}, "Opening omacut"),
-            ("do_actions", {"steps": []}, "Working in the app"),
-            ("wait_for_change", {}, "Waiting for the screen"),
+            ("do_actions", {"steps": []}, "Using Firefox"),
+            ("type_text", {"text": "hi"}, "Typing in Firefox"),
+            ("wait_for_change", {}, "Waiting"),
             ("write_file", {"path": "/home/simon/talk/slides.html"}, "Writing slides.html"),
-            ("list_apps", {}, "Looking up your apps"),
+            ("list_apps", {}, "Finding apps"),
         ]
         for tool, arguments, status in cases:
-            self.assertEqual(action_status(strings, tool, arguments), status, tool)
+            self.assertEqual(action_status(strings, tool, arguments, "Firefox"), status, tool)
+
+    def test_input_without_a_known_app_still_says_what_happens(self):
+        self.assertEqual(action_status(Strings("en"), "click", {}, ""), "Working")
 
     def test_messages_to_the_user_are_not_a_status(self):
         self.assertIsNone(action_status(Strings("en"), "tell_user", {"message": "Done"}))

@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from daemon.desktop import (
+    app_name,
     Desktop, Frame, close_window_expression, describe_windows, orb_monitor, focused_monitor, ignore_box, lua_string, move_window_expression, ocr_languages,
     show_workspace_expression, text_matches, wtype_args_for_keys,
 )
@@ -30,6 +31,21 @@ class WtypeArgsForKeysTest(unittest.TestCase):
     def test_unknown_modifier_is_rejected(self):
         with self.assertRaises(ValueError):
             wtype_args_for_keys("hyper+a")
+
+
+class AppNameTest(unittest.TestCase):
+    def test_a_window_class_becomes_a_short_app_name(self):
+        cases = [
+            ("firefox", "Firefox"),
+            ("brave-browser", "Brave"),
+            ("com.mitchellh.ghostty", "Ghostty"),
+            ("org.gnome.Nautilus", "Nautilus"),
+            ("brave-web.whatsapp.com__-Default", "WhatsApp"),
+            ("chrome-youtube.com__-Default", "YouTube"),
+            ("", ""),
+        ]
+        for window_class, name in cases:
+            self.assertEqual(app_name(window_class), name, window_class)
 
 
 class FocusedMonitorTest(unittest.TestCase):

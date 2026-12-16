@@ -14,7 +14,7 @@ from pathlib import Path
 from daemon.agent import ClaudeAgent
 from daemon.apps import update_catalog
 from daemon.codex import CodexAgent
-from daemon.desktop import Desktop
+from daemon.desktop import Desktop, focused_app
 from daemon.hub import HubServer
 from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
@@ -71,8 +71,6 @@ def fresh_session_note(request, actions):
 
 STATUS_KEYS = {
     "screenshot": "status.looking",
-    "click": "status.working", "drag": "status.working", "scroll": "status.working",
-    "type_text": "status.working", "press_keys": "status.working", "do_actions": "status.working",
     "draw_on_screen": "status.marking",
     "list_windows": "status.windows", "focus_window": "status.windows", "move_window": "status.windows", "show_workspace": "status.windows",
     "close_window": "status.closing",
@@ -85,10 +83,18 @@ STATUS_KEYS = {
     "remember": "status.notes", "forget": "status.notes",
 }
 COMMAND_STATUS_KEYS = {"run_command": "status.running", "launch_app": "status.opening"}
+INPUT_STATUS_KEYS = {
+    "click": ("status.using", "status.working"), "drag": ("status.using", "status.working"),
+    "scroll": ("status.using", "status.working"), "press_keys": ("status.using", "status.working"),
+    "do_actions": ("status.using", "status.working"), "type_text": ("status.typingIn", "status.typing"),
+}
 FILE_STATUS_KEYS = {"read_file": "status.reading", "write_file": "status.writing", "edit_file": "status.editing"}
 
 
-def action_status(strings, tool, arguments):
+def action_status(strings, tool, arguments, app=""):
+    if tool in INPUT_STATUS_KEYS:
+        with_app, without_app = INPUT_STATUS_KEYS[tool]
+        return strings.t(with_app, app) if app else strings.t(without_app)
     if tool in COMMAND_STATUS_KEYS:
         return strings.t(COMMAND_STATUS_KEYS[tool], program_name(arguments.get("command", "")))
     if tool in FILE_STATUS_KEYS:
@@ -356,7 +362,8 @@ class Daemon:
         elif event["type"] in ("action", "error"):
             if event["type"] == "action":
                 self._note_action(event)
-                status = action_status(self.strings, event["tool"], event["input"])
+                app = focused_app() if event["tool"] in INPUT_STATUS_KEYS else ""
+                status = action_status(self.strings, event["tool"], event["input"], app)
                 if status:
                     self.send({"type": "status", "text": status})
                 if event["tool"] in SCREEN_ACTIONS:

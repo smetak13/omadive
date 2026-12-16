@@ -41,6 +41,8 @@ Item {
   readonly property bool waiting: work === "waiting"
   readonly property bool bubbleShown: opened && (bubbleKind !== "" || typing)
   readonly property int orbSize: Style.space(56)
+  readonly property int minBubbleMs: 20000
+  readonly property int bubbleMsPerChar: 110
   readonly property int margin: Style.space(24)
   readonly property color accent: Commons.Color.accent
   readonly property color surfaceColor: Commons.Color.popups.background
@@ -57,10 +59,25 @@ Item {
   readonly property int ringGap: Style.space(6)
   readonly property int ringWidth: Math.max(2, Style.space(2))
   readonly property int ringInset: Style.space(7)
-  readonly property real longestJob: {
-    var longest = 0
-    for (var i = 0; i < root.jobs.length; i++) longest = Math.max(longest, root.now - root.jobs[i].started)
-    return longest
+  readonly property int maxLabelWidth: Style.space(110)
+  readonly property int screenEdgeGap: Style.space(6)
+  readonly property int labelSeconds: 3
+  readonly property var labels: {
+    var list = []
+    if (root.working) list.push({ text: root.status, started: root.taskStarted, tint: root.ringColors[0], faded: false })
+    for (var i = 0; i < root.jobs.length; i++) {
+      list.push({
+        text: root.jobName(root.jobs[i]), started: root.jobs[i].started,
+        tint: root.ringColors[Math.min(i, root.maxJobRings - 1) + 1], faded: i >= root.maxJobRings
+      })
+    }
+    return list
+  }
+  property int labelIndex: 0
+  readonly property var shownLabel: labels.length > 0 ? labels[labelIndex % labels.length] : null
+
+  function jobName(job) {
+    return job.program + (job.label ? " \u00b7 " + job.label : "")
   }
 
   function clock(seconds) {
@@ -110,7 +127,10 @@ Item {
   function showBubble(kind, text) {
     root.bubbleKind = kind
     root.bubbleText = text
-    if (kind === "tell" || kind === "error") bubbleTimer.restart()
+    if (kind === "tell" || kind === "error") {
+      bubbleTimer.interval = Math.max(root.minBubbleMs, text.length * root.bubbleMsPerChar)
+      bubbleTimer.restart()
+    }
     else bubbleTimer.stop()
   }
 
@@ -141,6 +161,7 @@ Item {
       root.taskStarted = Date.now() / 1000
       root.now = root.taskStarted
       root.status = strings.t("status.start")
+      root.labelIndex = 0
     }
     else if (event.type === "status") root.status = event.text
     else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
@@ -190,8 +211,14 @@ Item {
   }
 
   Timer {
+    running: root.active && root.labels.length > 1
+    interval: root.labelSeconds * 1000
+    repeat: true
+    onTriggered: root.labelIndex = (root.labelIndex + 1) % root.labels.length
+  }
+
+  Timer {
     id: bubbleTimer
-    interval: 10000
     onTriggered: root.clearBubble()
   }
 
@@ -295,7 +322,7 @@ Item {
           wrapMode: Text.NoWrap
           elide: Text.ElideRight
           font.pixelSize: Style.font.body
-          text: jobRow.modelData.program + (jobRow.modelData.label ? " \u00b7 " + jobRow.modelData.label : "")
+          text: root.jobName(jobRow.modelData)
         }
 
         PlainText {
@@ -391,24 +418,71 @@ Item {
         }
       }
 
-      Rectangle {
+      Column {
         id: jobClock
         readonly property real reach: root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap
         readonly property bool below: orb.y + orb.height / 2 + reach + height < surface.height
-        visible: root.active
-        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.active && root.shownLabel !== null
+        x: Math.max(root.screenEdgeGap - orb.x, Math.min(surface.width - root.screenEdgeGap - orb.x - width, (orb.width - width) / 2))
         y: below ? orb.height / 2 + reach - Style.space(10) : orb.height / 2 - reach - height + Style.space(10)
-        width: clockText.implicitWidth + Style.space(12)
-        height: clockText.implicitHeight + Style.space(4)
-        color: Qt.rgba(root.surfaceColor.r, root.surfaceColor.g, root.surfaceColor.b, 0.85)
+        spacing: Style.space(5)
 
-        PlainText {
-          id: clockText
-          anchors.centerIn: parent
-          wrapMode: Text.NoWrap
-          font.pixelSize: Style.font.body
-          text: root.clock(root.working ? root.now - root.taskStarted : root.longestJob)
-            + (root.jobs.length > root.maxJobRings ? "  +" + (root.jobs.length - root.maxJobRings) : "")
+        Rectangle {
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: labelRow.implicitWidth + Style.space(16)
+          height: labelRow.implicitHeight + Style.space(4)
+          color: Qt.rgba(root.surfaceColor.r, root.surfaceColor.g, root.surfaceColor.b, 0.85)
+
+          Row {
+            id: labelRow
+            anchors.centerIn: parent
+            spacing: Style.space(7)
+
+            Rectangle {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(7)
+              height: width
+              radius: width / 2
+              color: root.shownLabel ? root.shownLabel.tint : "transparent"
+              opacity: root.shownLabel && root.shownLabel.faded ? 0.4 : 1
+            }
+
+            PlainText {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.min(implicitWidth, root.maxLabelWidth)
+              wrapMode: Text.NoWrap
+              elide: Text.ElideRight
+              font.pixelSize: Style.font.bodySmall
+              text: root.shownLabel ? root.shownLabel.text : ""
+            }
+
+            PlainText {
+              anchors.verticalCenter: parent.verticalCenter
+              wrapMode: Text.NoWrap
+              opacity: 0.65
+              font.pixelSize: Style.font.bodySmall
+              text: root.shownLabel ? "\u00b7 " + root.clock(root.now - root.shownLabel.started) : ""
+            }
+          }
+        }
+
+        Row {
+          visible: root.labels.length > 1
+          anchors.horizontalCenter: parent.horizontalCenter
+          spacing: Style.space(4)
+
+          Repeater {
+            model: root.labels.length
+
+            Rectangle {
+              required property int index
+              width: Style.space(5)
+              height: width
+              radius: width / 2
+              color: root.textColor
+              opacity: index === root.labelIndex % root.labels.length ? 0.9 : 0.3
+            }
+          }
         }
       }
 
@@ -559,7 +633,7 @@ Item {
         SectionTitle {
           visible: root.working
           width: parent.width
-          text: strings.t("card.now") + " \u00b7 " + root.clock(root.now - root.taskStarted)
+          text: strings.t("card.active") + " \u00b7 " + root.clock(root.now - root.taskStarted)
         }
 
         PlainText {
@@ -589,7 +663,7 @@ Item {
         SectionTitle {
           visible: root.jobs.length > 0
           width: parent.width
-          text: strings.t("card.running") + " \u00b7 " + root.jobs.length
+          text: strings.t("card.background") + " \u00b7 " + root.jobs.length
         }
 
         JobList {
@@ -659,7 +733,7 @@ Item {
         SectionTitle {
           visible: bubbleJobs.visible
           width: parent.width
-          text: strings.t("card.running") + " \u00b7 " + root.jobs.length
+          text: strings.t("card.background") + " \u00b7 " + root.jobs.length
         }
 
         JobList {

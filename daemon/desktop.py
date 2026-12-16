@@ -132,6 +132,27 @@ def ignore_box(area, monitor, capture, scale):
     return (round(left * scale), round(top * scale), round((left + area["width"]) * scale), round((top + area["height"]) * scale))
 
 
+WEB_APP_CLASS = re.compile(r"^(?:brave|chrome|chromium)-(.+?)__")
+APP_SPELLINGS = {"whatsapp": "WhatsApp", "youtube": "YouTube", "github": "GitHub", "chatgpt": "ChatGPT", "linkedin": "LinkedIn"}
+
+
+def app_name(window_class):
+    web_app = WEB_APP_CLASS.match(window_class)
+    if web_app:
+        domain = web_app.group(1).split(".")
+        word = domain[-2] if len(domain) > 1 else domain[0]
+    else:
+        word = window_class.split(".")[-1].removesuffix("-browser")
+    return APP_SPELLINGS.get(word.lower(), word[:1].upper() + word[1:])
+
+
+def focused_app():
+    try:
+        return app_name(hyprctl_json("activewindow").get("class", ""))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return ""
+
+
 def hyprctl_json(*args):
     output = subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True, check=True).stdout
     return json.loads(output)
