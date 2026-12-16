@@ -38,6 +38,11 @@ class CodexEventsTest(unittest.TestCase):
 
 
 class CodexCommandTest(unittest.TestCase):
+    def test_the_users_own_codex_config_is_not_loaded(self):
+        command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
+
+        self.assertIn("--ignore-user-config", command)
+
     def test_first_turn_registers_the_desktop_mcp_server(self):
         command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
 

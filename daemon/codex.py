@@ -34,6 +34,7 @@ def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=N
         executable, "exec",
         "--json",
         "--skip-git-repo-check",
+        "--ignore-user-config",
         "--sandbox", "read-only",
         "-c", 'approval_policy="never"',
         "-c", f'mcp_servers.omadive.command="{python}"',
