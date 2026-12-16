@@ -71,6 +71,13 @@ class CodexCommandTest(unittest.TestCase):
 
         self.assertEqual(command[command.index("--image") + 1], "/run/screen.jpg")
 
+    def test_the_screen_image_does_not_swallow_the_prompt(self):
+        command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "next", thread_id="t-1", image_path="/run/screen.jpg")
+
+        after_image = command[command.index("--image") + 2]
+        self.assertTrue(after_image.startswith("--"), after_image)
+        self.assertEqual(command[-3:], ["resume", "t-1", "next"])
+
     def test_desktop_tools_may_wait_for_the_user(self):
         command = codex_command("codex", "", "/usr/bin/python3", "/repo", "/run/hub.sock", "hello")
 

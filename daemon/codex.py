@@ -32,8 +32,10 @@ def codex_events(line):
 
 
 def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=None, image_path=None, effort=None):
-    command = [
-        executable, "exec",
+    command = [executable, "exec"]
+    if image_path:
+        command += ["--image", image_path]
+    command += [
         "--json",
         "--skip-git-repo-check",
         "--ignore-user-config",
@@ -50,8 +52,6 @@ def codex_command(executable, model, python, repo, hub_path, prompt, thread_id=N
         command += ["--model", model]
     if effort:
         command += ["-c", f'model_reasoning_effort="{effort}"']
-    if image_path:
-        command += ["--image", image_path]
     if thread_id:
         command += ["resume", thread_id]
     return command + [prompt]
