@@ -16,7 +16,7 @@ from daemon.apps import update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop
 from daemon.hub import HubServer
-from daemon.jobs import Jobs
+from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
 from daemon.safety import reply_intent
@@ -67,6 +67,35 @@ def fresh_session_note(request, actions):
         f"Your last actions, oldest first: {'; '.join(actions) or 'none'}.\n"
         "Look at the screen and continue from how things are now, without redoing finished steps."
     )
+
+
+STATUS_KEYS = {
+    "screenshot": "status.looking",
+    "click": "status.working", "drag": "status.working", "scroll": "status.working",
+    "type_text": "status.working", "press_keys": "status.working", "do_actions": "status.working",
+    "draw_on_screen": "status.marking",
+    "list_windows": "status.windows", "focus_window": "status.windows", "move_window": "status.windows", "show_workspace": "status.windows",
+    "close_window": "status.closing",
+    "wait_for_change": "status.waiting",
+    "watch_screen": "status.watching",
+    "video_keyframes": "status.video",
+    "job_status": "status.job",
+    "use_more_effort": "status.thinking",
+    "list_apps": "status.apps",
+    "remember": "status.notes", "forget": "status.notes",
+}
+COMMAND_STATUS_KEYS = {"run_command": "status.running", "launch_app": "status.opening"}
+FILE_STATUS_KEYS = {"read_file": "status.reading", "write_file": "status.writing", "edit_file": "status.editing"}
+
+
+def action_status(strings, tool, arguments):
+    if tool in COMMAND_STATUS_KEYS:
+        return strings.t(COMMAND_STATUS_KEYS[tool], program_name(arguments.get("command", "")))
+    if tool in FILE_STATUS_KEYS:
+        return strings.t(FILE_STATUS_KEYS[tool], Path(arguments.get("path", "")).name)
+    if tool in STATUS_KEYS:
+        return strings.t(STATUS_KEYS[tool])
+    return None
 
 
 def conversation_note(lines):
@@ -273,6 +302,8 @@ class Daemon:
             if self.busy:
                 self.agent.stop()
                 text = interruption(self.request, text)
+            else:
+                self.send({"type": "task", "text": text})
             self.busy = True
         self._start_turn(text)
 
@@ -325,6 +356,9 @@ class Daemon:
         elif event["type"] in ("action", "error"):
             if event["type"] == "action":
                 self._note_action(event)
+                status = action_status(self.strings, event["tool"], event["input"])
+                if status:
+                    self.send({"type": "status", "text": status})
                 if event["tool"] in SCREEN_ACTIONS:
                     self.send({"type": "draw", "monitor": "", "marks": []})
             self.send(event)

@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from daemon.omadive import CONTEXT_BUDGET, Daemon, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.strings import Strings
+
+from daemon.omadive import CONTEXT_BUDGET, Daemon, action_status, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -95,6 +97,7 @@ def busy_daemon(request):
     daemon.instructions = "Instructions"
     daemon.memory = FakeMemory()
     daemon.agent = FakeAgent()
+    daemon.strings = Strings("en")
     daemon.desktop = FakeDesktop()
     daemon.sent = []
     daemon.send = daemon.sent.append
@@ -318,3 +321,38 @@ class ContextGrowthTest(unittest.TestCase):
         daemon.on_utterance("and the next one")
 
         self.assertEqual(daemon.agent.calls.count(("reset",)), 1)
+
+
+class ActionStatusTest(unittest.TestCase):
+    def test_each_action_is_described_in_a_few_words(self):
+        strings = Strings("en")
+        cases = [
+            ("run_command", {"command": "cd ~/Videos && ffmpeg -i a.mp4 b.mp4"}, "Running ffmpeg"),
+            ("launch_app", {"command": "omacut ~/Videos/a.mp4"}, "Opening omacut"),
+            ("do_actions", {"steps": []}, "Working in the app"),
+            ("wait_for_change", {}, "Waiting for the screen"),
+            ("write_file", {"path": "/home/simon/talk/slides.html"}, "Writing slides.html"),
+            ("list_apps", {}, "Looking up your apps"),
+        ]
+        for tool, arguments, status in cases:
+            self.assertEqual(action_status(strings, tool, arguments), status, tool)
+
+    def test_messages_to_the_user_are_not_a_status(self):
+        self.assertIsNone(action_status(Strings("en"), "tell_user", {"message": "Done"}))
+
+
+class TaskProgressTest(unittest.TestCase):
+    def test_a_new_request_is_shown_as_the_task(self):
+        daemon = busy_daemon("")
+        daemon.busy = False
+
+        daemon.on_utterance("add a slow zoom")
+
+        self.assertIn({"type": "task", "text": "add a slow zoom"}, daemon.sent)
+
+    def test_every_action_updates_the_status(self):
+        daemon = busy_daemon("add a slow zoom")
+
+        daemon.on_agent_event({"type": "action", "tool": "run_command", "input": {"command": "ffmpeg -i a b"}})
+
+        self.assertIn({"type": "status", "text": "Running ffmpeg"}, daemon.sent)

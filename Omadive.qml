@@ -28,6 +28,10 @@ Item {
   property var jobs: []
   property real now: Date.now() / 1000
   property string status: ""
+  property string task: ""
+  property real taskStarted: 0
+  readonly property bool working: root.work === "working"
+  readonly property bool active: root.working || root.jobs.length > 0
   property real breathe: 1
   property var drawMarks: []
 
@@ -43,6 +47,13 @@ Item {
   readonly property color textColor: Commons.Color.popups.text
   readonly property var ringColors: [Commons.Color.accent, Commons.Color.urgent, Commons.Color.warning, Commons.Color.foreground, Commons.Color.muted]
   readonly property int maxRings: 5
+  readonly property int maxJobRings: root.maxRings - 1
+  readonly property var rings: {
+    var tints = []
+    for (var i = 0; i < Math.min(root.jobs.length, root.maxJobRings); i++) tints.push(root.ringColors[i + 1])
+    if (root.working) tints.push(root.ringColors[0])
+    return tints
+  }
   readonly property int ringGap: Style.space(6)
   readonly property int ringWidth: Math.max(2, Style.space(2))
   readonly property int ringInset: Style.space(7)
@@ -124,11 +135,15 @@ Item {
     if (event.type === "level") root.level = event.value
     else if (event.type === "mic") { root.mic = event.value; if (event.value === "off") root.level = 0 }
     else if (event.type === "jobs") root.jobs = event.jobs || []
-    else if (event.type === "work") { root.work = event.value; if (event.value === "idle" && root.jobs.length === 0) root.status = "" }
-    else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") {
-      if (event.type === "tell") root.status = event.text
-      root.showBubble(event.type, event.text)
+    else if (event.type === "work") root.work = event.value
+    else if (event.type === "task") {
+      root.task = event.text
+      root.taskStarted = Date.now() / 1000
+      root.now = root.taskStarted
+      root.status = strings.t("status.start")
     }
+    else if (event.type === "status") root.status = event.text
+    else if (event.type === "ask" || event.type === "confirm" || event.type === "tell" || event.type === "error") root.showBubble(event.type, event.text)
     else if (event.type === "clear") root.clearBubble()
     else if (event.type === "quit") root.dismiss()
     else if (event.type === "draw") { root.drawMonitor = event.monitor || root.drawMonitor; root.drawMarks = event.marks || [] }
@@ -167,7 +182,7 @@ Item {
   }
 
   Timer {
-    running: root.jobs.length > 0
+    running: root.active
     interval: 1000
     repeat: true
     triggeredOnStart: true
@@ -199,7 +214,7 @@ Item {
   }
 
   readonly property var busyArea: {
-    var pad = root.jobs.length > 0 ? root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap + jobClock.height : root.orbSize / 2
+    var pad = root.active ? root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap + jobClock.height : root.orbSize / 2
     var left = orb.x - pad, top = orb.y - pad, right = orb.x + orb.width + pad, bottom = orb.y + orb.height + pad
     var extras = [bubble, activityCard]
     for (var i = 0; i < extras.length; i++) {
@@ -266,8 +281,8 @@ Item {
           width: Style.space(8)
           height: width
           anchors.verticalCenter: parent.verticalCenter
-          color: root.ringColors[Math.min(jobRow.index, root.maxRings - 1)]
-          opacity: jobRow.index < root.maxRings ? 1 : 0.4
+          color: root.ringColors[Math.min(jobRow.index, root.maxJobRings - 1) + 1]
+          opacity: jobRow.index < root.maxJobRings ? 1 : 0.4
         }
 
         PlainText {
@@ -335,13 +350,14 @@ Item {
       y: surface.homeY()
 
       Repeater {
-        model: root.jobs.slice(0, root.maxRings)
+        model: root.rings
 
         Item {
           id: ring
           required property int index
-          readonly property real radius: root.orbSize / 2 + root.ringInset + (Math.min(root.jobs.length, root.maxRings) - 1 - index) * root.ringGap
-          readonly property color tint: root.ringColors[index]
+          required property color modelData
+          readonly property real radius: root.orbSize / 2 + root.ringInset + (root.rings.length - 1 - index) * root.ringGap
+          readonly property color tint: modelData
           anchors.centerIn: parent
           width: radius * 2 + root.ringWidth
           height: width
@@ -379,7 +395,7 @@ Item {
         id: jobClock
         readonly property real reach: root.orbSize / 2 + root.ringInset + root.maxRings * root.ringGap
         readonly property bool below: orb.y + orb.height / 2 + reach + height < surface.height
-        visible: root.jobs.length > 0
+        visible: root.active
         anchors.horizontalCenter: parent.horizontalCenter
         y: below ? orb.height / 2 + reach - Style.space(10) : orb.height / 2 - reach - height + Style.space(10)
         width: clockText.implicitWidth + Style.space(12)
@@ -391,7 +407,8 @@ Item {
           anchors.centerIn: parent
           wrapMode: Text.NoWrap
           font.pixelSize: Style.font.body
-          text: root.clock(root.longestJob) + (root.jobs.length > root.maxRings ? "  +" + (root.jobs.length - root.maxRings) : "")
+          text: root.clock(root.working ? root.now - root.taskStarted : root.longestJob)
+            + (root.jobs.length > root.maxJobRings ? "  +" + (root.jobs.length - root.maxJobRings) : "")
         }
       }
 
@@ -522,7 +539,7 @@ Item {
       property int padding: Style.space(14)
 
       visible: root.opened && orbMouse.containsMouse && !orbMouse.pressed && !root.bubbleShown
-        && (root.jobs.length > 0 || (root.work === "working" && root.status !== ""))
+        && root.active
       width: Style.space(340)
       height: cardColumn.implicitHeight + padding * 2
       x: Math.max(0, Math.min(surface.width - width, onLeft ? orb.x - width - Style.space(40) : orb.x + orb.width + Style.space(40)))
@@ -540,20 +557,30 @@ Item {
         spacing: Style.space(6)
 
         SectionTitle {
-          visible: root.status !== ""
+          visible: root.working
           width: parent.width
-          text: strings.t("card.now")
+          text: strings.t("card.now") + " \u00b7 " + root.clock(root.now - root.taskStarted)
         }
 
         PlainText {
-          visible: root.status !== ""
+          visible: root.working && root.task !== ""
+          width: parent.width
+          opacity: 0.65
+          maximumLineCount: 2
+          elide: Text.ElideRight
+          font.pixelSize: Style.font.body
+          text: root.task
+        }
+
+        PlainText {
+          visible: root.working && root.status !== ""
           width: parent.width
           font.pixelSize: Style.font.body
           text: root.status
         }
 
         Rectangle {
-          visible: root.status !== "" && root.jobs.length > 0
+          visible: root.working && root.jobs.length > 0
           width: parent.width
           height: 1
           color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
