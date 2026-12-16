@@ -7,7 +7,7 @@ from unittest import mock
 
 from daemon.strings import Strings
 
-from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, DONE_SOUND, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -434,14 +434,7 @@ class SoundTest(unittest.TestCase):
     def tearDown(self):
         self.state.cleanup()
 
-    def test_finishing_a_task_plays_the_done_chime(self):
-        self.daemon.on_agent_event({"type": "done"})
-
-        self.assertEqual(self.played, [DONE_SOUND])
-
-    def test_a_task_that_continues_with_the_users_words_plays_nothing(self):
-        self.daemon.inbox = ["and open the video"]
-
+    def test_finishing_a_task_plays_nothing(self):
         self.daemon.on_agent_event({"type": "done"})
 
         self.assertEqual(self.played, [])
@@ -455,6 +448,5 @@ class SoundTest(unittest.TestCase):
         self.daemon.config["sound"] = "off"
 
         self.daemon.respond({"op": "ask", "question": "Which video?"})
-        self.daemon.on_agent_event({"type": "done"})
 
         self.assertEqual(self.played, [])

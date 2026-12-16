@@ -51,7 +51,6 @@ SCREEN_ACTIONS = {"click", "drag", "scroll", "type_text", "press_keys", "do_acti
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
-DONE_SOUND = "/usr/share/sounds/freedesktop/stereo/complete.oga"
 HALLUCINATIONS = {"thank you", "thanks", "thanks for watching", "thank you for watching", "thank you very much", "you", "bye", "děkuji", "děkuji za pozornost"}
 CLOSE_VERB = re.compile(r"\b(?:close|quit|exit|off|shut down|hide|goodbye|bye)\b")
 CLOSE_TARGET = re.compile(r"\b(?:yourself|omadive)\b")
@@ -398,7 +397,6 @@ class Daemon:
                 self._start_turn(follow_up)
             else:
                 self.work("idle")
-                self._chime(DONE_SOUND)
 
     def _chime(self, path):
         if self.config["sound"] == "on":
