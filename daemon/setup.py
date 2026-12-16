@@ -14,7 +14,7 @@ WHISPER_MODEL_PATH = HOME / ".local" / "share" / "omadive" / "ggml-small-q5_1.bi
 WHISPER_MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
 WHISPER_MODEL_SHA256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
 BACKENDS = ("claude", "codex")
-PREFERRED_CODEX_MODEL = "gpt-6.2-sol"
+PREFERRED_CODEX_MODEL = "gpt-6.1-terra"
 CLAUDE_MODELS = ("sonnet", "opus", "fable", "haiku")
 LANGUAGES = {
     "en": "English",
