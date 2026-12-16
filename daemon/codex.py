@@ -1,7 +1,6 @@
 import json
 import os
 import queue
-import signal
 import subprocess
 import threading
 import tomllib
@@ -15,7 +14,6 @@ DISABLED_FEATURES = (
 REQUEST_TIMEOUT_SECONDS = 60
 INTERRUPT_TIMEOUT_SECONDS = 5
 NOT_SUPPORTED = -32601
-TOOL_SERVER_MODULE = "daemon.mcp_server"
 
 
 def done(duration_ms=None):
@@ -64,21 +62,6 @@ def codex_events(message):
     return []
 
 
-def tool_server_processes(parent_pid):
-    found = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            parent = int((entry / "stat").read_text().rsplit(")", 1)[1].split()[1])
-            command = (entry / "cmdline").read_bytes().split(b"\0")
-        except OSError:
-            continue
-        if parent == parent_pid and TOOL_SERVER_MODULE.encode() in command:
-            found.append(int(entry.name))
-    return found
-
-
 def message_turn(message):
     params = message.get("params", {})
     return params.get("turnId") or params.get("turn", {}).get("id")
@@ -100,7 +83,6 @@ class CodexAgent:
         self.thread_id = None
         self.turn_id = None
         self.stopped_turns = set()
-        self.running_tools = set()
         self.responses = {}
         self.next_id = 0
         self.changed = threading.Condition()
@@ -137,24 +119,12 @@ class CodexAgent:
             if turn_id is None or not self._running():
                 return
             self.stopped_turns.add(turn_id)
-            tool_was_running = bool(self.running_tools)
-            self.running_tools.clear()
         try:
             self._request("turn/interrupt", {"threadId": self.thread_id, "turnId": turn_id})
-            with self.changed:
-                self.changed.wait_for(lambda: self.turn_id != turn_id, INTERRUPT_TIMEOUT_SECONDS)
-            if tool_was_running:
-                self._restart_tool_server()
         except RuntimeError:
             return
-
-    def _restart_tool_server(self):
-        for pid in tool_server_processes(self.process.pid):
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        self._request("config/mcpServer/reload", None)
+        with self.changed:
+            self.changed.wait_for(lambda: self.turn_id != turn_id, INTERRUPT_TIMEOUT_SECONDS)
 
     def reset(self, system_prompt):
         self.stop()
@@ -241,12 +211,7 @@ class CodexAgent:
 
     def _on_notification(self, message):
         method = message.get("method")
-        item = message.get("params", {}).get("item", {})
         with self.changed:
-            if item.get("type") == "mcpToolCall" and method == "item/started":
-                self.running_tools.add(item.get("id"))
-            elif item.get("type") == "mcpToolCall" and method == "item/completed":
-                self.running_tools.discard(item.get("id"))
             if method == "turn/started":
                 self.turn_id = message["params"]["turn"]["id"]
             elif method == "turn/completed" and self.turn_id == message["params"]["turn"]["id"]:

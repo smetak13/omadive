@@ -45,8 +45,6 @@ for raw in sys.stdin:
         write({"method": "thread/tokenUsage/updated", "params": {"turnId": turn_id, "tokenUsage": {"last": {"totalTokens": 5000}, "total": {"totalTokens": 9000}}}})
         write({"method": "item/completed", "params": {"turnId": turn_id, "item": {"type": "agentMessage", "text": "Done."}}})
         write({"method": "turn/completed", "params": {"threadId": "thread-0", "turn": turn(turn_id, "failed" if text == "fail" else "completed")}})
-    elif method == "config/mcpServer/reload":
-        write({"id": message["id"], "result": {}})
     elif method == "turn/interrupt":
         turn_id = message["params"]["turnId"]
         write({"method": "item/completed", "params": {"turnId": turn_id, "item": {"type": "agentMessage", "text": "Too late."}}})

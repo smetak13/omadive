@@ -11,10 +11,11 @@ from daemon.codex import CodexAgent, thread_config, user_mcp_servers
 
 FAKE_CODEX = str(Path(__file__).with_name("fake_codex.py"))
 EVENT_TIMEOUT_SECONDS = 5
+STOP_GRACE_SECONDS = 1
 
 
 def ends_soon(pid):
-    deadline = time.monotonic() + EVENT_TIMEOUT_SECONDS
+    deadline = time.monotonic() + STOP_GRACE_SECONDS
     while time.monotonic() < deadline:
         try:
             if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
@@ -132,22 +133,14 @@ class CodexAgentTest(unittest.TestCase):
         self.assertEqual(len(self.requests("turn/interrupt")), 1)
         self.assertEqual(events[2], {"type": "say", "text": "Done."})
 
-    def test_stopping_during_a_tool_call_frees_the_tool_server(self):
+    def test_stopping_during_a_tool_call_keeps_the_tool_server(self):
         self.agent.send("slow tool")
         self.events.get(timeout=EVENT_TIMEOUT_SECONDS)
         tool_server = int(Path(str(self.log) + ".pid").read_text())
 
         self.agent.stop()
 
-        self.assertTrue(ends_soon(tool_server))
-        self.assertEqual(len(self.requests("config/mcpServer/reload")), 1)
-
-    def test_stopping_between_tool_calls_keeps_the_tool_server(self):
-        self.agent.send("wait")
-
-        self.agent.stop()
-
-        self.assertEqual(self.requests("config/mcpServer/reload"), [])
+        self.assertFalse(ends_soon(tool_server))
 
     def test_a_failed_turn_reports_the_error_and_ends(self):
         self.agent.send("fail")
