@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.setup import DEFAULT_MODELS, OCR_CODES, LANGUAGES, choose_backend, claude_logged_in, claude_models, codex_logged_in, codex_models, save_setting
+from daemon.setup import OCR_CODES, LANGUAGES, choose_backend, claude_logged_in, claude_models, codex_logged_in, codex_models, default_model, save_setting
 
 
 class LoginStatusTest(unittest.TestCase):
@@ -82,23 +82,29 @@ CATALOG = {"models": [
 ]}
 
 
+PAID_CATALOG = {"models": CATALOG["models"] + [{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2-Sol", "visibility": "list", "priority": 3}]}
+
+
 class ModelsTest(unittest.TestCase):
-    def test_claude_offers_sonnet_first(self):
+    def test_claude_defaults_to_sonnet(self):
         models = claude_models()
 
-        self.assertEqual(models[0], {"id": "sonnet", "name": "Sonnet"})
-        self.assertEqual(DEFAULT_MODELS["claude"], "sonnet")
+        self.assertEqual(default_model(models), "sonnet")
 
-    def test_codex_offers_the_models_its_catalog_lists_with_the_default_first(self):
+    def test_codex_defaults_to_gpt_6_2_sol_when_the_account_has_it(self):
+        models = codex_models(json.dumps(PAID_CATALOG))
+
+        self.assertEqual([model["id"] for model in models], ["gpt-6.2-sol", "gpt-6-luna", "gpt-5.6-luna"])
+
+    def test_without_gpt_6_2_sol_codex_falls_back_to_the_accounts_own_default(self):
         models = codex_models(json.dumps(CATALOG))
 
         self.assertEqual(models, [{"id": "gpt-6-luna", "name": "GPT-6-Luna"}, {"id": "gpt-5.6-luna", "name": "GPT-5.6-Luna"}])
-        self.assertEqual(DEFAULT_MODELS["codex"], "gpt-6-luna")
 
-    def test_an_unreadable_codex_catalog_still_offers_the_default(self):
+    def test_an_unreadable_codex_catalog_leaves_the_choice_to_codex(self):
         models = codex_models("Not logged in")
 
-        self.assertEqual(models, [{"id": "gpt-6-luna", "name": "gpt-6-luna"}])
+        self.assertEqual(default_model(models), "")
 
 
 class OcrCodesTest(unittest.TestCase):

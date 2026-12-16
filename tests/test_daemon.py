@@ -33,9 +33,11 @@ class IsCloseCommandTest(unittest.TestCase):
 class LoadConfigTest(unittest.TestCase):
     def test_each_provider_gets_its_default_model_unless_one_is_chosen(self):
         logged_in = {"claude": {"installed": True, "loggedIn": True}, "codex": {"installed": True, "loggedIn": True}}
-        cases = [({"backend": "codex"}, "gpt-6-luna"), ({"backend": "claude"}, "sonnet"), ({"backend": "claude", "model": "opus"}, "opus")]
+        offered = {"claude": [{"id": "sonnet", "name": "Sonnet"}], "codex": [{"id": "gpt-6.2-sol", "name": "GPT-6.2-Sol"}]}
+        cases = [({"backend": "codex"}, "gpt-6.2-sol"), ({"backend": "claude"}, "sonnet"), ({"backend": "claude", "model": "opus"}, "opus")]
         for saved, model in cases:
-            with mock.patch("daemon.omadive.read_config", return_value=saved), mock.patch("daemon.omadive.provider_status", return_value=logged_in):
+            with mock.patch("daemon.omadive.read_config", return_value=saved), mock.patch("daemon.omadive.provider_status", return_value=logged_in), \
+                    mock.patch("daemon.omadive.available_models", side_effect=offered.get):
                 config = load_config()
 
             self.assertEqual(config["model"], model, saved)

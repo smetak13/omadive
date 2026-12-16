@@ -14,7 +14,7 @@ WHISPER_MODEL_PATH = HOME / ".local" / "share" / "omadive" / "ggml-small-q5_1.bi
 WHISPER_MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
 WHISPER_MODEL_SHA256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
 BACKENDS = ("claude", "codex")
-DEFAULT_MODELS = {"claude": "sonnet", "codex": "gpt-6-luna"}
+PREFERRED_CODEX_MODEL = "gpt-6.2-sol"
 CLAUDE_MODELS = ("sonnet", "opus", "fable", "haiku")
 LANGUAGES = {
     "en": "English",
@@ -90,8 +90,12 @@ def codex_models(catalog):
         listed = [model for model in json.loads(catalog)["models"] if model.get("visibility") == "list"]
     except (ValueError, KeyError, TypeError):
         listed = []
-    listed.sort(key=lambda model: (model["slug"] != DEFAULT_MODELS["codex"], model.get("priority", 0)))
-    return [{"id": model["slug"], "name": model.get("display_name") or model["slug"]} for model in listed] or [{"id": DEFAULT_MODELS["codex"], "name": DEFAULT_MODELS["codex"]}]
+    listed.sort(key=lambda model: (model["slug"] != PREFERRED_CODEX_MODEL, model.get("priority", 0)))
+    return [{"id": model["slug"], "name": model.get("display_name") or model["slug"]} for model in listed]
+
+
+def default_model(models):
+    return models[0]["id"] if models else ""
 
 
 def available_models(backend):
@@ -139,11 +143,12 @@ def status():
     providers = provider_status()
     ocr_code = OCR_CODES[config.get("language", "en")]
     backend = choose_backend(config.get("backend", ""), providers)
+    models = available_models(backend)
     return {
         "providers": providers,
         "backend": backend,
-        "model": config.get("model") or DEFAULT_MODELS[backend],
-        "models": available_models(backend),
+        "model": config.get("model") or default_model(models),
+        "models": models,
         "language": config.get("language", "en"),
         "languages": [{"code": code, "name": name} for code, name in LANGUAGES.items()],
         "whisperInstalled": bool(shutil.which("whisper-server")),

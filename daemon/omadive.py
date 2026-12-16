@@ -21,7 +21,7 @@ from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
 from daemon.safety import reply_intent
-from daemon.setup import DEFAULT_MODELS, LANGUAGES, WHISPER_MODEL_PATH, choose_backend, download_whisper_model, find, provider_status, read_config
+from daemon.setup import LANGUAGES, WHISPER_MODEL_PATH, available_models, default_model, choose_backend, download_whisper_model, find, provider_status, read_config
 from daemon.speech import Whisper
 from daemon.strings import Strings
 from daemon.vad import RATE
@@ -142,7 +142,7 @@ def load_config():
     config = {**DEFAULTS, **read_config()}
     config["providers"] = provider_status()
     config["backend"] = choose_backend(config["backend"], config["providers"])
-    config["model"] = config["model"] or DEFAULT_MODELS[config["backend"]]
+    config["model"] = config["model"] or default_model(available_models(config["backend"]))
     config["whisper_model"] = os.path.expanduser(config["whisper_model"] or str(WHISPER_MODEL_PATH))
     return config
 
