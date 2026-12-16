@@ -4,7 +4,7 @@
   "name": "Omadive",
   "version": "1.0.0",
   "author": "Simon Smejkal",
-  "description": "A floating orb you talk to. It sees your screen and operates your apps and terminal with Claude.",
+  "description": "Talk to your desktop. Say what you want, even if you have no idea how to do it, and Omadive sees your screen and handles your apps like a pro until it's done. Powered by your Claude or Codex login.",
   "kinds": [
     "bar-widget",
     "overlay"
