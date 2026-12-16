@@ -52,5 +52,8 @@
   "status.reading": "%1 を読んでいます",
   "status.writing": "%1 を書いています",
   "status.editing": "%1 を編集中",
-  "status.start": "考え中"
+  "status.start": "考え中",
+  "settings.sound": "サウンド",
+  "settings.soundOn": "オン",
+  "settings.soundOff": "オフ"
 }

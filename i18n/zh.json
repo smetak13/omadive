@@ -52,5 +52,8 @@
   "status.reading": "正在读取 %1",
   "status.writing": "正在写入 %1",
   "status.editing": "正在编辑 %1",
-  "status.start": "正在思考"
+  "status.start": "正在思考",
+  "settings.sound": "声音",
+  "settings.soundOn": "开",
+  "settings.soundOff": "关"
 }

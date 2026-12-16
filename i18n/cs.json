@@ -52,5 +52,8 @@
   "status.reading": "Čtu %1",
   "status.writing": "Zapisuji %1",
   "status.editing": "Upravuji %1",
-  "status.start": "Přemýšlím"
+  "status.start": "Přemýšlím",
+  "settings.sound": "Zvuk",
+  "settings.soundOn": "Zapnutý",
+  "settings.soundOff": "Vypnutý"
 }

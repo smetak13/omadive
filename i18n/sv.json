@@ -52,5 +52,8 @@
   "status.reading": "Läser %1",
   "status.writing": "Skriver %1",
   "status.editing": "Redigerar %1",
-  "status.start": "Tänker"
+  "status.start": "Tänker",
+  "settings.sound": "Ljud",
+  "settings.soundOn": "På",
+  "settings.soundOff": "Av"
 }

@@ -52,5 +52,8 @@
   "status.reading": "A ler %1",
   "status.writing": "A escrever %1",
   "status.editing": "A editar %1",
-  "status.start": "A pensar"
+  "status.start": "A pensar",
+  "settings.sound": "Som",
+  "settings.soundOn": "Ligado",
+  "settings.soundOff": "Desligado"
 }

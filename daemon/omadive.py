@@ -37,6 +37,7 @@ DEFAULTS = {
     "effort": "low",
     "language": "en",
     "whisper_model": "",
+    "sound": "on",
 }
 REPLY_TIMEOUT_SECONDS = 300
 ESCALATE_DELAY_SECONDS = 0.2
@@ -50,6 +51,7 @@ SCREEN_ACTIONS = {"click", "drag", "scroll", "type_text", "press_keys", "do_acti
 EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 PROVIDER_NAMES = {"claude": "Claude", "codex": "OpenAI Codex"}
 ATTENTION_SOUND = "/usr/share/sounds/freedesktop/stereo/window-question.oga"
+DONE_SOUND = "/usr/share/sounds/freedesktop/stereo/complete.oga"
 HALLUCINATIONS = {"thank you", "thanks", "thanks for watching", "thank you for watching", "thank you very much", "you", "bye", "děkuji", "děkuji za pozornost"}
 CLOSE_VERB = re.compile(r"\b(?:close|quit|exit|off|shut down|hide|goodbye|bye)\b")
 CLOSE_TARGET = re.compile(r"\b(?:yourself|omadive)\b")
@@ -133,9 +135,9 @@ def job_notice(job):
     return f"Background job {job['id']} ({job['command']}) finished with exit code {job['code']}. End of its output:\n{job['output']}\nCheck the result and continue the task it belongs to; tell the user only what they need."
 
 
-def play_attention_sound():
-    if os.path.exists(ATTENTION_SOUND):
-        subprocess.Popen(["pw-play", ATTENTION_SOUND], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def play_sound(path):
+    if os.path.exists(path):
+        subprocess.Popen(["pw-play", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def load_config():
@@ -396,6 +398,11 @@ class Daemon:
                 self._start_turn(follow_up)
             else:
                 self.work("idle")
+                self._chime(DONE_SOUND)
+
+    def _chime(self, path):
+        if self.config["sound"] == "on":
+            play_sound(path)
 
     def _log(self, speaker, text):
         line = f"{speaker}: {' '.join(text.split())[:CONVERSATION_LINE_CHARS]}"
@@ -469,7 +476,7 @@ class Daemon:
                 self.waiter = waiter
             self.work("waiting")
             self.send({"type": kind, "text": text})
-            play_attention_sound()
+            self._chime(ATTENTION_SOUND)
             try:
                 reply = waiter.get(timeout=REPLY_TIMEOUT_SECONDS)
             except queue.Empty:

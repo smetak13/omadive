@@ -52,5 +52,8 @@
   "status.reading": "Lees %1",
   "status.writing": "Schrijf %1",
   "status.editing": "Bewerk %1",
-  "status.start": "Denk na"
+  "status.start": "Denk na",
+  "settings.sound": "Geluid",
+  "settings.soundOn": "Aan",
+  "settings.soundOff": "Uit"
 }

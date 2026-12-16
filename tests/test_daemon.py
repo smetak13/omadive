@@ -7,7 +7,7 @@ from unittest import mock
 
 from daemon.strings import Strings
 
-from daemon.omadive import CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, DONE_SOUND, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
 class IsStopCommandTest(unittest.TestCase):
@@ -411,3 +411,50 @@ class TaskProgressTest(unittest.TestCase):
         daemon.on_agent_event({"type": "action", "tool": "run_command", "input": {"command": "ffmpeg -i a b"}})
 
         self.assertIn({"type": "status", "text": "Running ffmpeg"}, daemon.sent)
+
+
+class SoundTest(unittest.TestCase):
+    def setUp(self):
+        self.state = tempfile.TemporaryDirectory()
+        self.daemon = busy_daemon("open kdenlive")
+        self.daemon.config = {"language": "en", "backend": "codex", "model": "gpt-6.1-terra", "effort": "low", "sound": "on"}
+        self.daemon.agent.set_effort = lambda effort: None
+        self.daemon.ask_lock = threading.Lock()
+        self.played = []
+        patches = [
+            mock.patch("daemon.omadive.STATE_DIR", Path(self.state.name)),
+            mock.patch("daemon.omadive.REPLY_TIMEOUT_SECONDS", 0),
+            mock.patch("daemon.omadive.os.path.exists", return_value=True),
+            mock.patch("daemon.omadive.subprocess.Popen", side_effect=lambda command, **options: self.played.append(command[-1])),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        self.state.cleanup()
+
+    def test_finishing_a_task_plays_the_done_chime(self):
+        self.daemon.on_agent_event({"type": "done"})
+
+        self.assertEqual(self.played, [DONE_SOUND])
+
+    def test_a_task_that_continues_with_the_users_words_plays_nothing(self):
+        self.daemon.inbox = ["and open the video"]
+
+        self.daemon.on_agent_event({"type": "done"})
+
+        self.assertEqual(self.played, [])
+
+    def test_a_question_plays_the_attention_chime(self):
+        self.daemon.respond({"op": "ask", "question": "Which video?"})
+
+        self.assertEqual(self.played, [ATTENTION_SOUND])
+
+    def test_muted_sound_plays_nothing(self):
+        self.daemon.config["sound"] = "off"
+
+        self.daemon.respond({"op": "ask", "question": "Which video?"})
+        self.daemon.on_agent_event({"type": "done"})
+
+        self.assertEqual(self.played, [])

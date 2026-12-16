@@ -52,5 +52,8 @@
   "status.reading": "%1 okunuyor",
   "status.writing": "%1 yazılıyor",
   "status.editing": "%1 düzenleniyor",
-  "status.start": "Düşünüyorum"
+  "status.start": "Düşünüyorum",
+  "settings.sound": "Ses",
+  "settings.soundOn": "Açık",
+  "settings.soundOff": "Kapalı"
 }

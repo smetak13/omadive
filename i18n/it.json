@@ -52,5 +52,8 @@
   "status.reading": "Leggo %1",
   "status.writing": "Scrivo %1",
   "status.editing": "Modifico %1",
-  "status.start": "Ci penso"
+  "status.start": "Ci penso",
+  "settings.sound": "Suono",
+  "settings.soundOn": "Attivo",
+  "settings.soundOff": "Disattivato"
 }

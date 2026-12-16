@@ -39,7 +39,7 @@ OCR_CODES = {
     "pt": "por", "sv": "swe", "tr": "tur", "uk": "ukr", "ru": "rus", "ja": "jpn", "ko": "kor", "zh": "chi_sim",
 }
 TESSDATA = Path("/usr/share/tessdata")
-SETTINGS = {"backend": BACKENDS, "language": tuple(LANGUAGES)}
+SETTINGS = {"backend": BACKENDS, "language": tuple(LANGUAGES), "sound": ("on", "off")}
 STATUS_TIMEOUT_SECONDS = 10
 
 
@@ -150,6 +150,7 @@ def status():
         "model": config.get("model") or default_model(models),
         "models": models,
         "language": config.get("language", "en"),
+        "sound": config.get("sound", "on"),
         "languages": [{"code": code, "name": name} for code, name in LANGUAGES.items()],
         "whisperInstalled": bool(shutil.which("whisper-server")),
         "ocrPackage": "" if ocr_code in installed_ocr_codes() else f"tesseract-data-{ocr_code}",
@@ -166,7 +167,7 @@ def main():
             models = [model["id"] for model in available_models(choose_backend(read_config().get("backend", ""), provider_status()))]
         save_setting(CONFIG_PATH, key, value, models)
     else:
-        sys.exit("usage: python3 -m daemon.setup status | set <backend|language|model> <value>")
+        sys.exit("usage: python3 -m daemon.setup status | set <backend|language|model|sound> <value>")
 
 
 if __name__ == "__main__":

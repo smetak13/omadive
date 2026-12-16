@@ -52,5 +52,8 @@
   "status.reading": "Czytam %1",
   "status.writing": "Zapisuję %1",
   "status.editing": "Edytuję %1",
-  "status.start": "Myślę"
+  "status.start": "Myślę",
+  "settings.sound": "Dźwięk",
+  "settings.soundOn": "Włączony",
+  "settings.soundOff": "Wyłączony"
 }

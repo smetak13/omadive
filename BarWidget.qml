@@ -236,6 +236,25 @@ BarWidget {
             }
           }
         }
+
+        Label { text: strings.t("settings.sound"); font.bold: true; topPadding: Style.space(4) }
+
+        Flow {
+          width: parent.width
+          spacing: Style.space(4)
+
+          Repeater {
+            model: ["on", "off"]
+
+            Button {
+              required property string modelData
+              text: strings.t(modelData === "on" ? "settings.soundOn" : "settings.soundOff")
+              bordered: true
+              selected: !!root.setup && root.setup.sound === modelData
+              onClicked: root.save("sound", modelData)
+            }
+          }
+        }
       }
     }
   }

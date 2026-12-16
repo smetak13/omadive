@@ -52,5 +52,8 @@
   "status.reading": "%1 읽는 중",
   "status.writing": "%1 쓰는 중",
   "status.editing": "%1 편집 중",
-  "status.start": "생각하는 중"
+  "status.start": "생각하는 중",
+  "settings.sound": "소리",
+  "settings.soundOn": "켜기",
+  "settings.soundOff": "끄기"
 }

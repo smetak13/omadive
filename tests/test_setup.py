@@ -69,6 +69,15 @@ class SaveSettingTest(unittest.TestCase):
 
         self.assertEqual(json.loads(self.path.read_text()), {"backend": "codex"})
 
+    def test_sound_can_be_muted(self):
+        save_setting(self.path, "sound", "off")
+
+        self.assertEqual(json.loads(self.path.read_text()), {"sound": "off"})
+
+    def test_sound_takes_only_on_or_off(self):
+        with self.assertRaises(ValueError):
+            save_setting(self.path, "sound", "loud")
+
     def test_unknown_values_are_refused(self):
         for key, value in [("backend", "gemini"), ("language", "xx"), ("whisper_model", "/tmp/evil")]:
             with self.assertRaises(ValueError, msg=key):

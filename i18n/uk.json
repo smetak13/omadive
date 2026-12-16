@@ -52,5 +52,8 @@
   "status.reading": "Читаю %1",
   "status.writing": "Записую %1",
   "status.editing": "Редагую %1",
-  "status.start": "Думаю"
+  "status.start": "Думаю",
+  "settings.sound": "Звук",
+  "settings.soundOn": "Увімкнено",
+  "settings.soundOff": "Вимкнено"
 }
