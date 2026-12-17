@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "smetak13.omadive",
   "name": "Omadive",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Simon Smejkal",
   "description": "Inspired by OpenAI's Skydive, built natively for Omarchy. Just tell your desktop what you want done. Omadive sees your screen, controls your apps, and runs commands until the job is done. All by voice, using your existing Claude or Codex subscription. No API key needed.",
   "kinds": [
