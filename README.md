@@ -1,6 +1,19 @@
 # Omadive
 
-A floating orb for the Omarchy shell that you talk to. It sees your screen and operates your apps and terminal for you. It uses your own Claude Code or Codex login, not an API key.
+**Inspired by OpenAI's Skydive, built natively for Omarchy.** A floating orb you talk to: it sees your screen and operates your apps and terminal for you until the job is done. It runs on your Claude or Codex subscription, no API key needed.
+
+![Omadive](preview.png)
+
+Just say what you want:
+
+- "Turn this video into a GIF."
+- "Clean up my Downloads folder."
+- "Open Spotify and move it to workspace 3."
+- "What does this button do?"
+
+Speech is recognised locally in 16 languages, simple commands like opening apps or switching workspaces run instantly without the model, and risky commands wait for your spoken "yes".
+
+Omadive is an independent project, not affiliated with OpenAI.
 
 ## How it works
 
