@@ -50,6 +50,16 @@ omarchy bar put smetak13.omadive --section right
 
 Right-click the comet in the bar for settings; it closes when the pointer leaves it, or with another click on the comet (a left click also opens the orb). It shows which providers are signed in, greys out the others and offers to install or sign in to them in a terminal (`omarchy-install-ai-cli`, `claude auth login`, `codex login`). It also offers to install `whisper-cpp` when it is missing. When Omadive cannot use the virtual mouse, settings shows Allow clicking and the orb says so on start: it installs a one-line udev rule (`udev/70-omadive-uinput.rules`, which gives the logged-in user access to `/dev/uinput`) after you type your password in a terminal. Clicking works right after, without a restart. Until then everything except clicking, dragging and scrolling works, and when the agent tries to click, Omadive itself shows how to allow it. On first start Omadive picks the provider you are signed in to, and downloads the speech model (Whisper small, 190 MB, checked against its SHA-256) to `~/.local/share/omadive/`.
 
+## Uninstall
+
+```bash
+omarchy plugin remove smetak13.omadive
+rm -rf ~/.config/omadive ~/.local/share/omadive ~/.local/state/omadive
+sudo rm -f /etc/udev/rules.d/70-omadive-uinput.rules
+```
+
+The second line removes the settings, the speech model and the usage log. The third removes the udev rule, if you allowed clicking from settings.
+
 ## Use
 
 - Click the comet in the bar to show or hide the orb. Hiding it stops the microphone, Whisper and the agent.
