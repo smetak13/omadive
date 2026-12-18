@@ -105,6 +105,19 @@ class EgressProxyTest(unittest.TestCase):
 
             self.assertEqual(stalled.recv(100), b"")
 
+    def test_a_client_trickling_its_request_is_dropped_at_the_deadline(self):
+        with mock.patch("daemon.proxy.HEAD_TIMEOUT_SECONDS", 0.5), socket.socket(socket.AF_UNIX) as slow:
+            slow.connect(self.proxy.path)
+            started = time.monotonic()
+            try:
+                while time.monotonic() - started < 3:
+                    slow.sendall(b"G")
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+            self.assertLess(time.monotonic() - started, 2)
+
     def test_connections_beyond_the_limit_are_closed_at_once(self):
         with mock.patch("daemon.proxy.MAX_CONNECTIONS", 2):
             proxy = EgressProxy(str(Path(self.directory.name) / "limited.sock"), self.approve)

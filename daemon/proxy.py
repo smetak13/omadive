@@ -5,6 +5,7 @@ import selectors
 import socket
 import socketserver
 import threading
+import time
 from urllib.parse import urlsplit
 
 SOCKET_NAME = "proxy.sock"
@@ -45,14 +46,18 @@ def relay_both_ways(first, second):
 
 
 def read_head(connection):
-    connection.settimeout(HEAD_TIMEOUT_SECONDS)
+    deadline = time.monotonic() + HEAD_TIMEOUT_SECONDS
     head = b""
     while b"\r\n\r\n" not in head:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or len(head) > MAX_HEAD_BYTES:
+            return None, b""
+        connection.settimeout(remaining)
         try:
             chunk = connection.recv(4096)
         except OSError:
             return None, b""
-        if not chunk or len(head) > MAX_HEAD_BYTES:
+        if not chunk:
             return None, b""
         head += chunk
     end = head.index(b"\r\n\r\n") + 4
