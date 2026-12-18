@@ -8,6 +8,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from daemon.files import STATE_DIR
 from daemon.sandbox import sandbox_argv
 from daemon.setup import OCR_CODES
 from daemon.vision import change_ratio, tile, video_keyframes
@@ -155,6 +156,14 @@ def focused_app():
 
 
 ACCESSIBILITY_HELPER = Path(__file__).with_name("accessibility.py")
+INACCESSIBLE_APPS = STATE_DIR / "no-accessibility.json"
+
+
+def read_inaccessible_apps():
+    try:
+        return json.loads(INACCESSIBLE_APPS.read_text())
+    except FileNotFoundError:
+        return []
 
 
 def accessibility(*args):
@@ -413,9 +422,16 @@ class Desktop:
         self.pointer.scroll(direction, amount)
 
     def find_ui(self, query):
-        elements = accessibility("find", str(hyprctl_json("activewindow").get("pid", 0)), query)
-        self.ui_names.update((element["id"], element["name"]) for element in elements)
-        return elements
+        window = hyprctl_json("activewindow")
+        inaccessible = read_inaccessible_apps()
+        if window.get("class") in inaccessible:
+            return []
+        reply = accessibility("find", str(window.get("pid", 0)), query)
+        if not reply["accessible"]:
+            INACCESSIBLE_APPS.parent.mkdir(parents=True, exist_ok=True)
+            INACCESSIBLE_APPS.write_text(json.dumps(sorted({*inaccessible, window.get("class", "")})))
+        self.ui_names.update((element["id"], element["name"]) for element in reply["elements"])
+        return reply["elements"]
 
     def invoke_ui(self, element, value=None):
         accessibility("invoke", element, self.ui_names.get(element, ""), *([] if value is None else [value]))

@@ -268,12 +268,20 @@ class AccessibilityTest(unittest.TestCase):
     def helper_reply(self, payload):
         return mock.Mock(stdout=json.dumps(payload))
 
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.inaccessible = Path(self.directory.name) / "no-accessibility.json"
+        patcher = mock.patch("daemon.desktop.INACCESSIBLE_APPS", self.inaccessible)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.directory.cleanup)
+
     def test_find_ui_asks_the_helper_about_the_focused_app(self):
         elements = [{"id": "41:0.6.9", "role": "menu item", "name": "Levels...", "place": "Colors", "enabled": True}]
         desktop = Desktop(pointer=mock.Mock())
 
-        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41}), \
-                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply(elements)) as run:
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "gimp"}), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"elements": elements, "accessible": True})) as run:
             found = desktop.find_ui("levels")
 
         self.assertEqual(found, elements)
@@ -282,14 +290,34 @@ class AccessibilityTest(unittest.TestCase):
     def test_invoke_ui_tells_the_helper_which_name_it_found_there(self):
         elements = [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}]
         desktop = Desktop(pointer=mock.Mock())
-        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41}), \
-                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply(elements)):
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "gimp"}), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"elements": elements, "accessible": True})):
             desktop.find_ui("cancel")
 
         with mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({})) as run:
             desktop.invoke_ui("41:1.0.4")
 
         self.assertEqual(run.call_args.args[0][-3:], ["invoke", "41:1.0.4", "Cancel"])
+
+    def test_find_ui_remembers_an_app_that_exposes_nothing(self):
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "brave-browser"}), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"elements": [], "accessible": False})):
+            desktop.find_ui("search")
+
+        self.assertEqual(json.loads(self.inaccessible.read_text()), ["brave-browser"])
+
+    def test_find_ui_skips_the_helper_for_a_remembered_app(self):
+        self.inaccessible.write_text(json.dumps(["brave-browser"]))
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "brave-browser"}), \
+                mock.patch("daemon.desktop.subprocess.run") as run:
+            found = desktop.find_ui("search")
+
+        self.assertEqual(found, [])
+        run.assert_not_called()
 
     def test_invoke_ui_reports_the_helper_error(self):
         desktop = Desktop(pointer=mock.Mock())

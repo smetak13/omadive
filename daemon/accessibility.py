@@ -49,7 +49,7 @@ def current_value(node, role):
 def collect(node, path, menus, window, query, found):
     role = node.get_role_name()
     if role in SKIPPED_ROLES:
-        return
+        return 0
     name = label_of(node)
     states = node.get_state_set()
     in_menu = role in MENU_ROLES
@@ -70,10 +70,12 @@ def collect(node, path, menus, window, query, found):
         menus = [*menus, name]
     if role in WINDOW_ROLES and name:
         window = name
+    controls = int(wanted and bool(name))
     for index in range(node.get_child_count()):
         child = node.get_child_at_index(index)
         if child is not None:
-            collect(child, [*path, index], menus, window, query, found)
+            controls += collect(child, [*path, index], menus, window, query, found)
+    return controls
 
 
 def rank(element, query):
@@ -84,13 +86,13 @@ def rank(element, query):
 def find(pid, query):
     app = application(int(pid))
     if app is None:
-        return []
+        return {"elements": [], "accessible": False}
     found = []
-    collect(app, [], [], app.get_name() or "", normalized(query), found)
+    controls = collect(app, [], [], app.get_name() or "", normalized(query), found)
     found.sort(key=lambda element: rank(element, normalized(query)))
     for element in found:
         element["id"] = f"{pid}:{element['id']}"
-    return found[:MAX_RESULTS]
+    return {"elements": found[:MAX_RESULTS], "accessible": controls > 0}
 
 
 def resolve(element_id):
