@@ -2,12 +2,14 @@ import base64
 import json
 import os
 import re
+import shlex
 import sys
 
 from daemon.apps import installed_app_lines
-from daemon.files import edit_file, path_risk, read_file, write_file
+from daemon.files import edit_file, path_risk, read_file, read_risk, write_file
 from daemon.pointer import PointerUnavailable
-from daemon.safety import command_risk
+from daemon.safety import command_risk, desktop_argv
+from daemon.sandbox import available as sandbox_available
 
 SERVER_INFO = {"name": "omadive-desktop", "version": "0.1.0"}
 
@@ -109,7 +111,7 @@ TOOLS = [
     },
     {
         "name": "launch_app",
-        "description": "Start a GUI application detached from Omadive, e.g. 'firefox' or 'nautilus ~/Downloads'. Returns a new screenshot.",
+        "description": "Start a GUI application detached from Omadive, e.g. 'gtk-launch org.gnome.Nautilus' or 'nautilus ~/Downloads'. gtk-launch with a catalog ID and omarchy-launch-browser with one URL start at once; any other command waits for the user's spoken approval. Returns a new screenshot.",
         "inputSchema": schema({"command": {"type": "string"}}, ["command"]),
     },
     {
@@ -144,10 +146,11 @@ TOOLS = [
     },
     {
         "name": "run_command",
-        "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes, even after your turn ended. Not for GUI apps. Commands that delete, install, change the system or act outside this computer wait for the user's spoken confirmation.",
+        "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes, even after your turn ended. Commands run in a sandbox: the network works and the user folders (Documents, Downloads, Music, Pictures, Videos, Desktop) and your working folder are writable; everything else, hidden files inside them included, is read-only, private keys are hidden, /tmp is private and the desktop session (Wayland, D-Bus, hyprctl) is out of reach. Risky commands are confirmed by the user and still run in the sandbox. gtk-launch with a catalog ID, omarchy-launch-browser with one URL and hyprctl clients/monitors/activewindow run on the desktop directly. Set outside_sandbox only when a command needs what the sandbox blocks (sudo, installing software, the desktop session, ssh or git push keys, files outside the user folders); the user is asked first.",
         "inputSchema": schema({
             "command": {"type": "string"},
             "background": {"type": "boolean"},
+            "outside_sandbox": {"type": "boolean"},
             "label": {"type": "string", "description": "For background jobs: a few words in the user's language about what it does, shown next to the orb while it runs"},
         }, ["command"]),
     },
@@ -246,15 +249,17 @@ def screenshot_content(capture):
 
 def confirmed(hub, action, **details):
     answer = hub.request({"op": "confirm", "action": action, **details})
-    return answer.get("approved", False), answer.get("reply", "")
+    return answer.get("approved") is True, answer.get("reply", "")
 
 
 def guarded(hub, command, run, risk=None):
     risk = risk or command_risk(command)
     if risk:
         approved, reply = confirmed(hub, f"{risk[0].upper()}{risk[1:]}: {command}", risk=risk, command=command)
-        if not approved:
-            return [text(f"Not run: the user did not approve. They said: {reply!r}")]
+    else:
+        approved, reply = confirmed(hub, command)
+    if not approved:
+        return [text(f"Not run: the user did not approve. They said: {reply!r}")]
     return run()
 
 
@@ -268,6 +273,14 @@ SLEEP_REFUSED = (
 
 def sleeps_too_long(command):
     return any(float(seconds) > MAX_SLEEP_SECONDS for seconds in SLEEP.findall(command))
+
+
+SANDBOX_HINT = (
+    "\n(This ran in Omadive's sandbox: only the user folders (Documents, Downloads, Music, Pictures, Videos, Desktop) "
+    "and your working folder are writable, hidden files and private keys are protected, /tmp is private, the environment is minimal "
+    "and there is no access to the desktop session. If the sandbox caused the failure, "
+    "run it again with outside_sandbox: true; the user is asked first.)"
+)
 
 
 STEP_ACTIONS = ("click", "drag", "scroll", "type_text", "press_keys")
@@ -290,11 +303,34 @@ class HubJobs:
     def __init__(self, hub):
         self.hub = hub
 
-    def start(self, command, label=""):
-        return self.hub.request({"op": "start_job", "command": command, "label": label})["id"]
+    def start(self, command, label="", sandboxed=False):
+        return self.hub.request({"op": "start_job", "command": command, "label": label, "sandboxed": sandboxed})["id"]
 
     def status(self, job_id):
         return self.hub.request({"op": "job_status", "id": job_id})["status"]
+
+
+def run_command(desktop, hub, jobs, memory, arguments):
+    command = arguments["command"]
+    background = arguments.get("background")
+    if not background and sleeps_too_long(command):
+        return [text(SLEEP_REFUSED)]
+    if not background:
+        argv = desktop_argv(command, memory.path.parent / "apps.md")
+        if argv:
+            return [text(desktop.run_argv(argv))]
+    sandboxed = sandbox_available() and not arguments.get("outside_sandbox")
+    risk = command_risk(command)
+
+    def run():
+        if background:
+            job_id = jobs.start(command, arguments.get("label", ""), sandboxed=sandboxed)
+            return [text(f"Started job {job_id}. You will be told when it finishes.")]
+        output = desktop.run_command(command, sandboxed=sandboxed)
+        if sandboxed and not output.startswith("exit code 0\n"):
+            output += SANDBOX_HINT
+        return [text(output)]
+    return guarded(hub, command, run, risk) if risk or not sandboxed else run()
 
 
 def call_tool(desktop, hub, memory, jobs, name, arguments):
@@ -329,26 +365,27 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         return [text(f"Drew {len(marks)} mark(s) on {frame.monitor_name}." if marks else "Cleared the drawing.")]
     if name == "list_windows":
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
-    if name == "run_command" and arguments.get("background"):
-        return guarded(hub, arguments["command"], lambda: [text(f"Started job {jobs.start(arguments['command'], arguments.get('label', ''))}. You will be told when it finishes.")])
-    if name == "run_command" and sleeps_too_long(arguments["command"]):
-        return [text(SLEEP_REFUSED)]
     if name == "run_command":
-        return guarded(hub, arguments["command"], lambda: [text(desktop.run_command(arguments["command"]))])
+        return run_command(desktop, hub, jobs, memory, arguments)
     if name == "job_status":
         return [text(jobs.status(arguments["id"]))]
     if name == "read_file":
-        return [text(read_file(arguments["path"], arguments.get("offset", 1), arguments.get("limit", 400)))]
+        def read():
+            return [text(read_file(arguments["path"], arguments.get("offset", 1), arguments.get("limit", 400)))]
+        risk = read_risk(arguments["path"])
+        return guarded(hub, f"read {arguments['path']}", read, risk) if risk else read()
     if name == "write_file":
         def write():
             write_file(arguments["path"], arguments["content"])
             return [text("Written.")]
-        return guarded(hub, f"write {arguments['path']}", write, path_risk(arguments["path"]))
+        risk = path_risk(arguments["path"])
+        return guarded(hub, f"write {arguments['path']}", write, risk) if risk else write()
     if name == "edit_file":
         def edit():
             edit_file(arguments["path"], arguments["old_text"], arguments["new_text"])
             return [text("Edited.")]
-        return guarded(hub, f"edit {arguments['path']}", edit, path_risk(arguments["path"]))
+        risk = path_risk(arguments["path"])
+        return guarded(hub, f"edit {arguments['path']}", edit, risk) if risk else edit()
     if name == "wait_for_change":
         outcome = desktop.wait_for_change(arguments.get("region"), arguments.get("text"), arguments.get("timeout", 30))
         return [text(outcome), *screenshot_content(desktop.screenshot())]
@@ -362,10 +399,11 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         hub.request({"op": "escalate"})
         return [text("Stop now without another tool call.")]
     if name == "launch_app":
+        argv = desktop_argv(arguments["command"], memory.path.parent / "apps.md")
         def launch():
-            desktop.launch(arguments["command"])
+            desktop.launch(shlex.join(argv) if argv else arguments["command"])
             return screenshot_content(desktop.settled_screenshot())
-        return guarded(hub, arguments["command"], launch)
+        return launch() if argv else guarded(hub, arguments["command"], launch)
     if name == "do_actions":
         for index, step in enumerate(arguments["steps"]):
             if index:

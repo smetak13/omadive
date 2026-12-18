@@ -1,5 +1,8 @@
+import os
+import shutil
 import threading
 import unittest
+from unittest import mock
 
 from daemon.jobs import Jobs, program_name
 
@@ -23,6 +26,14 @@ class JobsTest(unittest.TestCase):
         self.assertEqual(self.finished[0]["id"], job_id)
         self.assertEqual(self.finished[0]["code"], 0)
         self.assertIn("rendered", self.finished[0]["output"])
+
+    @unittest.skipUnless(shutil.which("bwrap"), "bubblewrap is not installed")
+    def test_a_sandboxed_job_cannot_reach_the_desktop_session(self):
+        with mock.patch.dict(os.environ, WAYLAND_DISPLAY="wayland-1"):
+            self.jobs.start("echo session=$WAYLAND_DISPLAY", sandboxed=True)
+        self.done.wait(5)
+
+        self.assertIn("session=\n", self.finished[0]["output"])
 
     def test_status_of_a_finished_job_shows_exit_code_and_output(self):
         job_id = self.jobs.start("echo half; exit 3")

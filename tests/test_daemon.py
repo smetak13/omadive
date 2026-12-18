@@ -10,6 +10,39 @@ from daemon.strings import Strings
 from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
 
 
+class RuntimeDirectoryTest(unittest.TestCase):
+    def test_refuses_a_shared_runtime_parent(self):
+        with tempfile.TemporaryDirectory() as runtime, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=runtime):
+            Path(runtime).chmod(0o777)
+
+            with self.assertRaises(PermissionError):
+                Daemon({"language": "en"})
+
+            self.assertEqual(list(Path(runtime).iterdir()), [])
+
+    def test_daemons_without_a_runtime_directory_get_separate_private_directories(self):
+        with (
+            tempfile.TemporaryDirectory() as state,
+            mock.patch.dict(os.environ, XDG_RUNTIME_DIR=""),
+            mock.patch("daemon.omadive.STATE_DIR", Path(state)),
+            mock.patch("daemon.omadive.APPS_PATH", Path(state) / "apps.md"),
+        ):
+            config = {"backend": "claude", "language": "en", "model": "", "effort": "low", "whisper_model": ""}
+
+            first = Daemon(config)
+            second = Daemon(config)
+
+            for daemon in (first, second):
+                self.addCleanup(daemon.runtime.cleanup)
+                self.addCleanup(daemon.hub.server.server_close)
+            self.assertNotEqual(Path(first.hub.path).parent, Path(second.hub.path).parent)
+            for daemon in (first, second):
+                directory = Path(daemon.hub.path).parent
+                self.assertEqual(directory.stat().st_uid, os.getuid())
+                self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(Path(daemon.agent.mcp_config_path).parent, directory)
+
+
 class IsStopCommandTest(unittest.TestCase):
     def test_short_stop_phrases_stop_the_agent(self):
         for text in ["Stop.", "stop it", "Cancel!", "Hold on", "Wait.", "Zastav", "Stop, stop."]:
@@ -244,8 +277,8 @@ class FakeJobs:
     def __init__(self):
         self.started = []
 
-    def start(self, command, label=""):
-        self.started.append((command, label))
+    def start(self, command, label="", sandboxed=False):
+        self.started.append((command, label, sandboxed))
         return 7
 
     def status(self, job_id):
@@ -260,10 +293,10 @@ class BackgroundJobsTest(unittest.TestCase):
         daemon = busy_daemon("trim the video")
         daemon.jobs = FakeJobs()
 
-        answer = daemon.respond({"op": "start_job", "command": "ffmpeg -i a b", "label": "trim"})
+        answer = daemon.respond({"op": "start_job", "command": "ffmpeg -i a b", "label": "trim", "sandboxed": True})
 
         self.assertEqual(answer, {"id": 7})
-        self.assertEqual(daemon.jobs.started, [("ffmpeg -i a b", "trim")])
+        self.assertEqual(daemon.jobs.started, [("ffmpeg -i a b", "trim", True)])
         self.assertIn({"type": "jobs", "jobs": [{"id": 7, "program": "ffmpeg", "label": "trim", "started": 100.0}]}, daemon.sent)
 
     def test_job_status_is_answered_by_the_daemon(self):

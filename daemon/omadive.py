@@ -4,8 +4,10 @@ import queue
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import wave
@@ -15,6 +17,7 @@ from daemon.agent import ClaudeAgent
 from daemon.apps import launch_ids, update_catalog
 from daemon.codex import CodexAgent
 from daemon.desktop import Desktop, focused_app
+from daemon.files import STATE_DIR
 from daemon.hub import HubServer
 from daemon.instant import parse as parse_instant, run as run_instant, whisper_prompt
 from daemon.jobs import Jobs, program_name
@@ -29,8 +32,6 @@ from daemon.vad import RATE
 REPO = Path(__file__).resolve().parent.parent
 MEMORY_PATH = REPO / "memory" / "workflow.md"
 APPS_PATH = REPO / "memory" / "apps.md"
-STATE_DIR = Path.home() / ".local" / "state" / "omadive"
-RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive"
 DEFAULTS = {
     "backend": "",
     "model": "",
@@ -183,6 +184,12 @@ def interruption(request, text):
     )
 
 
+def require_private_directory(path):
+    info = path.lstat()
+    if not path.is_absolute() or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise PermissionError(f"Expected a private runtime directory owned by the current user: {path}")
+
+
 class Daemon:
     def __init__(self, config):
         self.config = config
@@ -202,9 +209,15 @@ class Daemon:
         self.context_start = None
         self.recent_actions = []
         self.last_told = ""
-        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime:
+            require_private_directory(Path(runtime))
+            (Path(runtime) / "omadive").mkdir(mode=0o700, exist_ok=True)
+        self.runtime = tempfile.TemporaryDirectory(prefix="omadive-", dir=runtime or "/tmp")
+        self.runtime_dir = Path(self.runtime.name)
+        require_private_directory(self.runtime_dir)
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        self.hub = HubServer(str(RUNTIME_DIR / f"hub-{os.getpid()}.sock"), self.respond)
+        self.hub = HubServer(str(self.runtime_dir / f"hub-{os.getpid()}.sock"), self.respond)
         self.desktop = Desktop(pointer=None)
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
@@ -245,7 +258,7 @@ class Daemon:
         )
 
     def _write_mcp_config(self):
-        path = RUNTIME_DIR / f"mcp-{os.getpid()}.json"
+        path = self.runtime_dir / f"mcp-{os.getpid()}.json"
         server = {
             "command": sys.executable,
             "args": ["-m", "daemon.mcp_server"],
@@ -279,7 +292,7 @@ class Daemon:
     def _transcribe_forever(self):
         while True:
             audio = self.speech.get()
-            path = RUNTIME_DIR / f"speech-{os.getpid()}.wav"
+            path = self.runtime_dir / f"speech-{os.getpid()}.wav"
             with wave.open(str(path), "wb") as recording:
                 recording.setnchannels(1)
                 recording.setsampwidth(2)
@@ -451,7 +464,7 @@ class Daemon:
             threading.Timer(ESCALATE_DELAY_SECONDS, self._escalate).start()
             return {}
         if op == "start_job":
-            job_id = self.jobs.start(request["command"], request.get("label", ""))
+            job_id = self.jobs.start(request["command"], request.get("label", ""), request["sandboxed"])
             self._send_jobs()
             return {"id": job_id}
         if op == "job_status":
@@ -579,7 +592,7 @@ class Daemon:
             self.listener.stop()
             self.agent.stop()
             self.hub.close()
-            (RUNTIME_DIR / f"mcp-{os.getpid()}.json").unlink(missing_ok=True)
+            self.runtime.cleanup()
             self.whisper.close()
             self.memory.remove_unused_scripts()
             for directory in transcript_directories():

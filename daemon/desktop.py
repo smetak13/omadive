@@ -8,6 +8,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from daemon.sandbox import sandbox_argv
 from daemon.setup import OCR_CODES
 from daemon.vision import change_ratio, tile, video_keyframes
 
@@ -234,14 +235,20 @@ def show_workspace_expression(number, monitor):
 DRAG_STEPS = 12
 
 
-ORB_AREA_PATH = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "omadive" / "orb.json"
-
-
-def orb_monitor(path=ORB_AREA_PATH):
+def orb_area(path=None):
+    if path is None:
+        runtime = os.environ.get("XDG_RUNTIME_DIR")
+        if not runtime:
+            return {}
+        path = Path(runtime) / "omadive" / "orb.json"
     try:
-        return json.loads(path.read_text()).get("monitor") or None
+        return json.loads(path.read_text())
     except (OSError, ValueError):
-        return None
+        return {}
+
+
+def orb_monitor(path=None):
+    return orb_area(path).get("monitor") or None
 
 COMPARE_SCALE = 0.25
 OCR_SCALE = 2
@@ -333,9 +340,8 @@ class Desktop:
         return subprocess.run(["grim", *target, "-s", str(scale), "-t", kind, "-"], capture_output=True, check=True).stdout
 
     def _orb_ignore_box(self, origin):
-        try:
-            area = json.loads(ORB_AREA_PATH.read_text())
-        except (OSError, ValueError):
+        area = orb_area()
+        if not area:
             return None
         monitor = next(m for m in hyprctl_json("monitors") if m["name"] == self.frame.monitor_name)
         return ignore_box(area, (monitor["name"], monitor["x"], monitor["y"]), origin, COMPARE_SCALE)
@@ -418,9 +424,13 @@ class Desktop:
     def show_workspace(self, workspace, monitor=None):
         hyprctl_dispatch(show_workspace_expression(workspace, monitor or orb_monitor()))
 
-    def run_command(self, command, timeout=60):
+    def run_command(self, command, timeout=60, sandboxed=False):
+        return self.run_argv(sandbox_argv(command) if sandboxed else ["bash", "-lc", command], timeout)
+
+    @staticmethod
+    def run_argv(argv, timeout=60):
         with tempfile.TemporaryFile() as output:
-            process = subprocess.Popen(["bash", "-lc", command], stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 code = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:

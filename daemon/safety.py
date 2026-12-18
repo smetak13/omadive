@@ -1,4 +1,8 @@
 import re
+import shlex
+import shutil
+
+from daemon.apps import launch_ids
 
 COMMAND_START = r"(?:^|[\s;&|(`$])"
 SESSION_PROCESSES = r"(?i:hyprland|quickshell|qs|systemd|sddm|uwsm|dbus|pipewire|wireplumber|xdg-desktop-portal\S*|login|Xwayland)\b"
@@ -38,6 +42,26 @@ YES_PHRASES = (
     "go for it", "proceed", "approve", "approved", "ano", "jo", "jasně", "potvrzuji", "potvrzuju", "udělej to", "pokračuj",
     "ja", "sí", "si", "sì", "oui", "sim", "tak", "да", "так", "evet", "はい", "是", "是的", "好", "对", "可以", "네", "예",
 )
+
+
+def desktop_argv(command, catalog):
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return None
+    if not words or not shutil.which(words[0]):
+        return None
+    program, *args = words
+    argv = [shutil.which(program), *args]
+    if program == "omarchy-launch-browser" and len(args) == 1 and re.fullmatch(r"https?://[^\s'\"]+", args[0]):
+        return argv
+    if re.search(r"[;&|<>$`\n\r()*?\[\]{}]", command):
+        return None
+    if program == "gtk-launch" and len(args) == 1 and catalog.is_file() and args[0] in launch_ids(catalog).values():
+        return argv
+    if program == "hyprctl" and args[:-1] in ([], ["-j"]) and args[-1:] in (["clients"], ["monitors"], ["activewindow"]):
+        return argv
+    return None
 
 
 def command_risk(command):

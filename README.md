@@ -12,7 +12,7 @@ Just say what you want:
 - "Resize every photo from today's trip for the web and sort them into folders by place."
 - "Show me what each panel in this app does."
 
-Listening costs nothing. Speech is recognised locally in 16 languages, and nothing reaches the model until you say something; Skydive, by contrast, streams your screen and audio to the model the whole time. Simple commands like opening apps or switching workspaces run instantly without the model, and risky commands wait for your spoken "yes".
+Listening costs nothing. Speech is recognised locally in 16 languages, and nothing reaches the model until you say something; Skydive, by contrast, streams your screen and audio to the model the whole time. Simple commands like opening apps or switching workspaces run instantly without the model, commands run in a sandbox, and anything that leaves it waits for your spoken "yes".
 
 Omadive is an independent project, not affiliated with OpenAI.
 
@@ -31,7 +31,9 @@ Omadive is an independent project, not affiliated with OpenAI.
 - It keeps short workflow notes ("Email: Gmail in the browser") in `memory/workflow.md` in the plugin folder and reads them at the start of each session, including the fresh sessions it starts to keep the context small. A note can carry the exact command for an effect or conversion you asked it to remember, saved next to it in `memory/recipes/`. Notes with email addresses, long numbers or secrets are refused. Edit or delete the file freely.
 - When a session has added 40k tokens on top of what it started with, the agent continues in a fresh session that gets the last few exchanges of the conversation. On close, Omadive deletes the agent's session transcripts from earlier runs (keeping the run that just ended) and recipe scripts no note points to.
 - "Close yourself" (or asking it to turn off or quit Omadive) hides the orb.
-- Risky shell commands (deleting, sudo, system files, installing, power, disks, killing the desktop session, git push, ssh, …) and file writes outside your home folder and `/tmp` are held by `daemon/safety.py` until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model. Closing an app is not risky: the agent closes its windows the way Super + W does.
+- Commands the agent runs go through a [bubblewrap](https://github.com/containers/bubblewrap) sandbox (`daemon/sandbox.py`) and run without asking. Inside it the network works and your user folders (Documents, Downloads, Music, Pictures, Videos, Desktop) are writable, while the system, your settings and startup files, Omadive itself, your keys and logins, and the desktop session are out of reach. Text the agent reads on a web page or in a file therefore cannot make it install something that starts at login, read your keys or take over the desktop. Without `bwrap`, every command asks.
+- Risky commands (deleting, git push, …), anything that has to leave the sandbox (sudo, installing software, commands that need the desktop), most app launches, reading private files and writing outside your user folders wait until you say "do it" or "yes"; "no" refuses. The agent must also ask before spending money, sending, posting or deleting in apps. The decision is made from your transcribed words by code, not by the model. Closing an app is not risky: the agent closes its windows the way Super + W does.
+- Omadive works with your files and controls your mouse and keyboard, so keep an eye on what it does, keep backups of folders that matter, and say "stop" whenever something looks wrong.
 - The daemon and the MCP server talk over a Unix socket (`daemon/hub.py`).
 - Clicks go through a virtual mouse on `/dev/uinput`, the cursor moves with Hyprland's Lua dispatcher `hl.dsp.cursor.move`, typing and keys go through `wtype`.
 

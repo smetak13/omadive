@@ -183,6 +183,12 @@ class WorkspaceExpressionTest(unittest.TestCase):
 
 
 class OrbMonitorTest(unittest.TestCase):
+    def test_without_a_runtime_directory_the_orb_ignores_shared_files(self):
+        with mock.patch.dict("os.environ", XDG_RUNTIME_DIR=""), mock.patch.object(Path, "read_text", return_value='{"monitor":"other"}'):
+            monitor = orb_monitor()
+
+        self.assertIsNone(monitor)
+
     def test_reads_the_monitor_the_orb_is_on(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "orb.json"

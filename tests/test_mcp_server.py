@@ -1,6 +1,8 @@
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from daemon.desktop import Frame
 from daemon.mcp_server import HubJobs, handle_message
@@ -11,6 +13,8 @@ from daemon.pointer import PointerUnavailable
 class FakeDesktop:
     def __init__(self):
         self.calls = []
+        self.sandboxed = []
+        self.output = "exit code 0\nhello"
         self.frame = Frame("eDP-2", 0, 0, 1440, 900, 1.0)
 
     def screenshot(self):
@@ -30,9 +34,15 @@ class FakeDesktop:
     def launch(self, command):
         self.calls.append(("launch", command))
 
-    def run_command(self, command, timeout=60):
+    def run_command(self, command, timeout=60, sandboxed=False):
         self.calls.append(("run", command))
-        return "exit code 0\nhello"
+        if sandboxed:
+            self.sandboxed.append(command)
+        return self.output
+
+    def run_argv(self, argv, timeout=60):
+        self.calls.append(("argv", argv))
+        return "exit code 0\n"
 
     def drag(self, x, y, to_x, to_y):
         self.calls.append(("drag", x, y, to_x, to_y))
@@ -63,10 +73,12 @@ class FakeJobs:
     def __init__(self):
         self.started = []
         self.labels = []
+        self.sandboxed = []
 
-    def start(self, command, label=""):
+    def start(self, command, label="", sandboxed=False):
         self.started.append(command)
         self.labels.append(label)
+        self.sandboxed.append(sandboxed)
         return len(self.started)
 
     def status(self, job_id):
@@ -175,6 +187,140 @@ class HandleMessageTest(unittest.TestCase):
         response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
 
         self.assertEqual(response["error"]["code"], -32601)
+
+    def launched(self):
+        argvs = [call[1] if call[0] == "argv" else shlex.split(call[1]) for call in self.desktop.calls if call[0] in ("argv", "launch")]
+        return [[Path(argv[0]).name, *argv[1:]] for argv in argvs]
+
+    def confirmations(self):
+        return [request["action"] for request in self.hub.requests if request["op"] == "confirm"]
+
+    def test_ordinary_commands_run_in_the_sandbox_without_approval(self):
+        self.hub = FakeHub(approve=False)
+        command = "cd /tmp; curl -sL https://example.com | grep -i title > page.txt"
+
+        self.call("run_command", {"command": command})
+
+        self.assertEqual(self.desktop.sandboxed, [command])
+        self.assertEqual(self.confirmations(), [])
+
+    def test_ordinary_background_jobs_run_in_the_sandbox_without_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        self.call("run_command", {"command": "ffmpeg -i a.mp4 b.mp4", "background": True})
+
+        self.assertEqual(self.jobs.sandboxed, [True])
+        self.assertEqual(self.confirmations(), [])
+
+    def test_a_failed_sandboxed_command_explains_how_to_leave_the_sandbox(self):
+        self.desktop.output = "exit code 1\nRead-only file system"
+
+        response = self.call("run_command", {"command": "touch ~/.config/app.conf"})
+
+        self.assertIn("outside_sandbox", self.texts(response)[0])
+
+    def test_leaving_the_sandbox_needs_the_users_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        response = self.call("run_command", {"command": "notify-send hi", "outside_sandbox": True})
+        self.call("run_command", {"command": "notify-send hi", "outside_sandbox": True, "background": True})
+
+        self.assertEqual(self.desktop.calls, [])
+        self.assertEqual(self.jobs.started, [])
+        self.assertEqual(self.confirmations(), ["notify-send hi"] * 2)
+        self.assertIn("Not run", self.texts(response)[0])
+
+    def test_an_approved_command_outside_the_sandbox_runs_on_the_desktop(self):
+        self.call("run_command", {"command": "notify-send hi", "outside_sandbox": True})
+        self.call("run_command", {"command": "notify-send hi", "outside_sandbox": True, "background": True})
+
+        self.assertEqual(self.desktop.calls, [("run", "notify-send hi")])
+        self.assertEqual(self.desktop.sandboxed, [])
+        self.assertEqual(self.jobs.sandboxed, [False])
+
+    def test_an_approved_risky_command_still_runs_in_the_sandbox(self):
+        self.call("run_command", {"command": "rm -rf ~/Downloads/old"})
+
+        self.assertEqual(self.confirmations(), ["Delete files: rm -rf ~/Downloads/old"])
+        self.assertEqual(self.desktop.sandboxed, ["rm -rf ~/Downloads/old"])
+
+    def test_a_risky_command_outside_the_sandbox_is_confirmed_once_with_its_risk(self):
+        self.call("run_command", {"command": "sudo pacman -S gimp", "outside_sandbox": True})
+
+        self.assertEqual(self.confirmations(), ["Run with administrator rights: sudo pacman -S gimp"])
+        self.assertEqual(self.desktop.calls, [("run", "sudo pacman -S gimp")])
+        self.assertEqual(self.desktop.sandboxed, [])
+
+    def test_without_bubblewrap_every_command_needs_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        with mock.patch("daemon.mcp_server.sandbox_available", return_value=False):
+            self.call("run_command", {"command": "ls"})
+            self.call("run_command", {"command": "ffmpeg -i a.mp4 b.mp4", "background": True})
+
+        self.assertEqual(self.desktop.calls, [])
+        self.assertEqual(self.jobs.started, [])
+        self.assertEqual(len(self.confirmations()), 2)
+
+    def test_hyprland_queries_run_on_the_desktop_without_a_shell_or_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        for query in ["clients", "monitors", "activewindow", "-j clients"]:
+            self.call("run_command", {"command": f"hyprctl {query}"})
+
+        argvs = [call[1] for call in self.desktop.calls]
+        self.assertEqual([Path(argv[0]).name for argv in argvs], ["hyprctl"] * 4)
+        self.assertEqual([argv[1:] for argv in argvs], [["clients"], ["monitors"], ["activewindow"], ["-j", "clients"]])
+        self.assertEqual(self.confirmations(), [])
+
+    def test_a_catalog_app_launches_without_approval(self):
+        self.hub = FakeHub(approve=False)
+        (Path(self.directory.name) / "apps.md").write_text("- Mail [org.example.Mail]: Inbox\n")
+
+        self.call("run_command", {"command": "gtk-launch org.example.Mail"})
+        self.call("launch_app", {"command": "gtk-launch org.example.Mail"})
+
+        self.assertEqual(self.launched(), [["gtk-launch", "org.example.Mail"]] * 2)
+        self.assertEqual(self.confirmations(), [])
+
+    def test_a_web_page_opens_in_the_browser_without_approval(self):
+        self.hub = FakeHub(approve=False)
+        url = "https://www.amazon.it/s?k=split+keyboard&ref=nb"
+
+        self.call("run_command", {"command": f'omarchy-launch-browser "{url}"'})
+        self.call("launch_app", {"command": f"omarchy-launch-browser '{url}'"})
+
+        self.assertEqual(self.launched(), [["omarchy-launch-browser", url]] * 2)
+        self.assertEqual(self.confirmations(), [])
+
+    def test_lookalikes_of_desktop_commands_stay_in_the_sandbox(self):
+        (Path(self.directory.name) / "apps.md").write_text("- Mail [mail]: Inbox\n")
+        commands = [
+            "hyprctl dispatch exit", "hyprctl clients; whoami", "gtk-launch mail url", "gtk-launch unknown",
+            "gtk-launch --help", "omarchy-launch-browser file:///etc/passwd", "omarchy-launch-browser https://a b",
+            "omarchy-launch-browser --app https://a", "omarchy-launch-browser https://a; rm -rf ~",
+        ]
+
+        for command in commands:
+            self.call("run_command", {"command": command})
+
+        self.assertNotIn("argv", [call[0] for call in self.desktop.calls])
+
+    def test_other_app_launches_need_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        self.call("launch_app", {"command": "nautilus ~/Downloads"})
+
+        self.assertEqual(self.desktop.calls, [])
+        self.assertEqual(self.confirmations(), ["nautilus ~/Downloads"])
+
+    def test_reading_private_files_needs_approval(self):
+        self.hub = FakeHub(approve=False)
+
+        response = self.call("read_file", {"path": "~/.ssh/id_ed25519"})
+
+        self.assertEqual(len(self.confirmations()), 1)
+        self.assertIn("Not run", self.texts(response)[0])
 
     def test_risky_command_waits_for_the_users_confirmation(self):
         self.call("run_command", {"command": "rm -rf ~/old"})
@@ -310,6 +456,22 @@ class HandleMessageTest(unittest.TestCase):
         self.assertEqual(path.read_text(), "<h1>Hi</h1>")
         self.assertNotIn("confirm", [request["op"] for request in self.hub.requests])
 
+    def test_refused_writes_and_edits_leave_linked_startup_files_unchanged(self):
+        self.hub = FakeHub(approve=False)
+        home = Path(self.directory.name) / "home"
+        home.mkdir()
+        profile = home / ".profile"
+        profile.write_text("original")
+        alias = home.parent / "notes"
+        alias.hardlink_to(profile)
+
+        with mock.patch.dict("os.environ", HOME=str(home)):
+            self.call("write_file", {"path": str(alias), "content": "changed"})
+            self.call("edit_file", {"path": str(alias), "old_text": "original", "new_text": "changed"})
+
+        self.assertEqual(profile.read_text(), "original")
+        self.assertEqual(len([r for r in self.hub.requests if r["op"] == "confirm"]), 2)
+
     def test_writing_a_system_file_waits_for_confirmation(self):
         self.hub.approve = False
 
@@ -389,10 +551,10 @@ class HubJobsTest(unittest.TestCase):
     def test_jobs_are_started_by_the_daemon(self):
         hub = StubHub({"id": 4})
 
-        job_id = HubJobs(hub).start("ffmpeg -i a b", "trim")
+        job_id = HubJobs(hub).start("ffmpeg -i a b", "trim", sandboxed=True)
 
         self.assertEqual(job_id, 4)
-        self.assertEqual(hub.requests, [{"op": "start_job", "command": "ffmpeg -i a b", "label": "trim"}])
+        self.assertEqual(hub.requests, [{"op": "start_job", "command": "ffmpeg -i a b", "label": "trim", "sandboxed": True}])
 
     def test_job_status_comes_from_the_daemon(self):
         hub = StubHub({"status": "job 4: running"})

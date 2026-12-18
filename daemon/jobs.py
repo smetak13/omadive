@@ -7,6 +7,8 @@ import tempfile
 import threading
 import time
 
+from daemon.sandbox import sandbox_argv
+
 OUTPUT_TAIL_CHARS = 4000
 SEGMENT_SEPARATOR = re.compile(r"&&|\|\||;|\|")
 WRAPPERS = {"sudo", "nice", "ionice", "env", "nohup", "time", "exec", "timeout"}
@@ -34,9 +36,10 @@ class Jobs:
         self.ids = itertools.count(1)
         self.lock = threading.Lock()
 
-    def start(self, command, label=""):
+    def start(self, command, label="", sandboxed=False):
         output = tempfile.TemporaryFile()
-        process = subprocess.Popen(["bash", "-lc", command], stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        argv = sandbox_argv(command) if sandboxed else ["bash", "-lc", command]
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         with self.lock:
             job_id = next(self.ids)
             self.jobs[job_id] = {
