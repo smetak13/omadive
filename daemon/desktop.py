@@ -316,6 +316,7 @@ class Desktop:
         self.max_width = max_width
         self.frame = None
         self.ui_names = {}
+        self.idle_waits = 0
 
     def screenshot(self):
         self.frame = Frame.for_monitor(focused_monitor(hyprctl_json("monitors")), self.max_width)

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from daemon.desktop import Frame
-from daemon.mcp_server import UI_NOT_FOUND, HubJobs, handle_message
+from daemon.mcp_server import UI_NOT_FOUND, WAITED_ENOUGH, HubJobs, handle_message
 from daemon.memory import Memory
 from daemon.pointer import PointerUnavailable
 
@@ -18,6 +18,8 @@ class FakeDesktop:
         self.frame = Frame("eDP-2", 0, 0, 1440, 900, 1.0)
         self.layouts = []
         self.ui_elements = []
+        self.wait_outcome = "The screen changed after 1.2 s."
+        self.idle_waits = 0
 
     def find_ui(self, query):
         self.calls.append(("find_ui", query))
@@ -67,7 +69,7 @@ class FakeDesktop:
 
     def wait_for_change(self, region=None, text=None, timeout=30):
         self.calls.append(("wait", region, text, timeout))
-        return "The screen changed after 1.2 s."
+        return self.wait_outcome
 
     def filmstrip(self, seconds):
         self.calls.append(("filmstrip", seconds))
@@ -588,6 +590,26 @@ class HandleMessageTest(unittest.TestCase):
 
         self.assertIn({"op": "escalate"}, self.hub.requests)
 
+
+    def test_a_third_wait_without_changes_or_actions_is_refused(self):
+        self.desktop.wait_outcome = "Nothing changed within 20 s."
+        self.call("wait_for_change", {"timeout": 20})
+        self.call("wait_for_change", {"timeout": 60})
+
+        response = self.call("wait_for_change", {"timeout": 120})
+
+        self.assertEqual(len([call for call in self.desktop.calls if call[0] == "wait"]), 2)
+        self.assertEqual(self.texts(response), [WAITED_ENOUGH])
+
+    def test_an_action_between_waits_allows_waiting_again(self):
+        self.desktop.wait_outcome = "Nothing changed within 20 s."
+        self.call("wait_for_change", {"timeout": 20})
+        self.call("wait_for_change", {"timeout": 20})
+        self.call("click", {"x": 10, "y": 20})
+
+        self.call("wait_for_change", {"timeout": 20})
+
+        self.assertEqual(len([call for call in self.desktop.calls if call[0] == "wait"]), 3)
 
     def test_wait_for_change_reports_what_happened_with_a_fresh_screenshot(self):
         region = {"x": 0, "y": 0, "width": 100, "height": 50}

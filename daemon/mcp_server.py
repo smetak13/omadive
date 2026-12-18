@@ -315,6 +315,18 @@ SANDBOX_HINT = (
 WINDOWS_CHANGED = "Stopped after step {done} of {total}: a window opened, closed or took focus. Plan the remaining steps from this screenshot."
 
 
+IDLE_WAIT_LIMIT = 2
+LOOKING_TOOLS = ("wait_for_change", "screenshot", "watch_screen")
+WAITED_ENOUGH = (
+    "Not run: nothing changed in your last two waits and nothing is running. "
+    "Act on the screen (e.g. confirm an open dialog with OK) or tell the user."
+)
+
+
+def nothing_happened(wait_outcome):
+    return " within " in wait_outcome
+
+
 STEP_ACTIONS = ("click", "drag", "scroll", "type_text", "press_keys")
 
 
@@ -375,6 +387,8 @@ def run_command(desktop, hub, jobs, memory, arguments):
 
 
 def call_tool(desktop, hub, memory, jobs, name, arguments):
+    if name not in LOOKING_TOOLS:
+        desktop.idle_waits = 0
     if name == "screenshot":
         return screenshot_content(desktop.screenshot())
     if name == "ask_user":
@@ -431,7 +445,10 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         risk = path_risk(arguments["path"])
         return guarded(hub, f"edit {arguments['path']}", edit, risk) if risk else edit()
     if name == "wait_for_change":
+        if desktop.idle_waits >= IDLE_WAIT_LIMIT:
+            return [text(WAITED_ENOUGH)]
         outcome = desktop.wait_for_change(arguments.get("region"), arguments.get("text"), arguments.get("timeout", 30))
+        desktop.idle_waits = desktop.idle_waits + 1 if nothing_happened(outcome) else 0
         return [text(outcome), *screenshot_content(desktop.screenshot())]
     if name == "watch_screen":
         strip = desktop.filmstrip(arguments["seconds"])
