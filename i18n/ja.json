@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "管理者権限で実行",
   "risk.modify sensitive files": "重要なファイルを変更",
   "risk.read private files": "個人用ファイルを読む",
+  "risk.connect to a website": "ウェブサイトに接続",
   "risk.modify files outside your user folders": "ユーザーフォルダー外のファイルを変更",
   "risk.modify system files": "システムファイルを変更",
   "risk.change system services": "システムサービスを変更",

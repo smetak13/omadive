@@ -23,7 +23,9 @@ from daemon.instant import parse as parse_instant, run as run_instant, whisper_p
 from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
 from daemon.memory import Memory
+from daemon.proxy import SOCKET_NAME, EgressProxy
 from daemon.safety import reply_intent
+from daemon.sites import site_of
 from daemon.setup import LANGUAGES, WHISPER_MODEL_PATH, available_models, default_model, choose_backend, download_whisper_model, find, pointer_allowed, provider_status, read_config
 from daemon.speech import Whisper
 from daemon.strings import Strings
@@ -32,6 +34,7 @@ from daemon.vad import RATE
 REPO = Path(__file__).resolve().parent.parent
 MEMORY_PATH = REPO / "memory" / "workflow.md"
 APPS_PATH = REPO / "memory" / "apps.md"
+WEBSITES_PATH = Path.home() / ".config" / "omadive" / "websites.json"
 DEFAULTS = {
     "backend": "",
     "model": "",
@@ -184,6 +187,20 @@ def interruption(request, text):
     )
 
 
+def load_websites(path):
+    try:
+        return {site_of(host) for host in json.loads(path.read_text())}
+    except (OSError, ValueError):
+        return set()
+
+
+def save_websites(path, hosts):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(sorted(hosts), indent=1) + "\n")
+    temporary.replace(path)
+
+
 def require_private_directory(path):
     info = path.lstat()
     if not path.is_absolute() or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
@@ -218,10 +235,15 @@ class Daemon:
         require_private_directory(self.runtime_dir)
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         self.hub = HubServer(str(self.runtime_dir / f"hub-{os.getpid()}.sock"), self.respond)
+        self.host_lock = threading.Lock()
+        self.websites_path = WEBSITES_PATH
+        self.approved_hosts = load_websites(WEBSITES_PATH)
+        self.refused_hosts = set()
+        self.proxy = EgressProxy(str(self.runtime_dir / SOCKET_NAME), self.approve_host)
         self.desktop = Desktop(pointer=None)
         self.speech = queue.Queue()
         self.listener = Listener(self.on_listener_event)
-        self.jobs = Jobs(self.on_job_done)
+        self.jobs = Jobs(self.on_job_done, proxy=self.proxy.path)
         self.started_at = time.time()
         self.conversation = []
         self.memory = Memory(MEMORY_PATH)
@@ -315,6 +337,7 @@ class Daemon:
             if self.waiter is not None:
                 self.waiter.put(text)
                 return
+            self.refused_hosts.clear()
             if is_close_command(text):
                 self._quit_locked()
                 return
@@ -469,6 +492,8 @@ class Daemon:
             return {"id": job_id}
         if op == "job_status":
             return {"status": self.jobs.status(request["id"])}
+        if op == "approve_host":
+            return {"approved": self.approve_host(request["host"])}
         if op == "quit":
             with self.lock:
                 self._quit_locked()
@@ -482,6 +507,20 @@ class Daemon:
             reply = self._wait_for_reply("confirm", action)
             return {"approved": reply_intent(reply) == "yes", "reply": reply}
         return {"error": f"unknown op {op}"}
+
+    def approve_host(self, host):
+        host = site_of(host)
+        with self.host_lock:
+            if host in self.approved_hosts:
+                return True
+            if host in self.refused_hosts:
+                return False
+            reply = self._wait_for_reply("confirm", f"{self.strings.t('risk.connect to a website')}: {host}")
+            approved = reply_intent(reply) == "yes"
+            (self.approved_hosts if approved else self.refused_hosts).add(host)
+            if approved:
+                save_websites(self.websites_path, self.approved_hosts)
+            return approved
 
     def _wait_for_reply(self, kind, text):
         with self.ask_lock:
@@ -572,6 +611,7 @@ class Daemon:
 
     def run(self):
         self.hub.start()
+        self.proxy.start()
         provider = self.config["providers"][self.config["backend"]]
         if provider["loggedIn"]:
             self.agent.warm()
@@ -592,6 +632,7 @@ class Daemon:
             self.listener.stop()
             self.agent.stop()
             self.hub.close()
+            self.proxy.close()
             self.runtime.cleanup()
             self.whisper.close()
             self.memory.remove_unused_scripts()

@@ -307,3 +307,13 @@ class OcrLanguagesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SandboxedCommandTest(unittest.TestCase):
+    def test_a_sandboxed_command_reaches_the_network_through_the_proxy(self):
+        desktop = Desktop(pointer=None, proxy="/run/user/1000/omadive-x/proxy.sock")
+
+        with mock.patch("daemon.desktop.sandbox_argv", return_value=["true"]) as sandbox:
+            desktop.run_command("curl https://example.com", sandboxed=True)
+
+        sandbox.assert_called_once_with("curl https://example.com", "/run/user/1000/omadive-x/proxy.sock")

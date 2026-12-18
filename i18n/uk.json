@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Запустити з правами адміністратора",
   "risk.modify sensitive files": "Змінити важливі файли",
   "risk.read private files": "Прочитати особисті файли",
+  "risk.connect to a website": "Під'єднатися до вебсайту",
   "risk.modify files outside your user folders": "Змінити файли поза вашими папками користувача",
   "risk.modify system files": "Змінити системні файли",
   "risk.change system services": "Змінити системні служби",

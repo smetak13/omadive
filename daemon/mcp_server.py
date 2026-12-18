@@ -4,6 +4,8 @@ import os
 import re
 import shlex
 import sys
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from daemon.apps import installed_app_lines
 from daemon.files import edit_file, path_risk, read_file, read_risk, write_file
@@ -146,7 +148,7 @@ TOOLS = [
     },
     {
         "name": "run_command",
-        "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes, even after your turn ended. Commands run in a sandbox: the network works and the user folders (Documents, Downloads, Music, Pictures, Videos, Desktop) and your working folder are writable; everything else, hidden files inside them included, is read-only, private keys are hidden, /tmp is private and the desktop session (Wayland, D-Bus, hyprctl) is out of reach. Risky commands are confirmed by the user and still run in the sandbox. gtk-launch with a catalog ID, omarchy-launch-browser with one URL and hyprctl clients/monitors/activewindow run on the desktop directly. Set outside_sandbox only when a command needs what the sandbox blocks (sudo, installing software, the desktop session, ssh or git push keys, files outside the user folders); the user is asked first.",
+        "description": "Run a bash command and return its exit code and output; it is stopped after 60 s. For anything longer (rendering, converting, downloading, building) set background: you get a job id at once and are told when it finishes. Commands run in a sandbox: user folders and your working folder are writable, the rest is read-only or hidden, /tmp is private, there is no desktop session, and http(s) works for websites the user has approved (asked the first time). gtk-launch with a catalog ID, omarchy-launch-browser with one URL and hyprctl clients/monitors/activewindow run on the desktop. Set outside_sandbox only for what the sandbox blocks (sudo, installing, the desktop, ssh or git push keys, files elsewhere); the user is asked first.",
         "inputSchema": schema({
             "command": {"type": "string"},
             "background": {"type": "boolean"},
@@ -277,7 +279,8 @@ def sleeps_too_long(command):
 
 SANDBOX_HINT = (
     "\n(This ran in Omadive's sandbox: only the user folders (Documents, Downloads, Music, Pictures, Videos, Desktop) "
-    "and your working folder are writable, hidden files and private keys are protected, /tmp is private, the environment is minimal "
+    "and your working folder are writable, hidden files and private keys are protected, /tmp is private, the environment is minimal, "
+    "only http(s) through the approval proxy reaches the internet "
     "and there is no access to the desktop session. If the sandbox caused the failure, "
     "run it again with outside_sandbox: true; the user is asked first.)"
 )
@@ -310,6 +313,15 @@ class HubJobs:
         return self.hub.request({"op": "job_status", "id": job_id})["status"]
 
 
+def refused_website(hub, argv):
+    if Path(argv[0]).name != "omarchy-launch-browser":
+        return None
+    host = urlsplit(argv[1]).hostname
+    if host and hub.request({"op": "approve_host", "host": host}).get("approved") is True:
+        return None
+    return [text(f"Not opened: the user did not approve the website {host}.")]
+
+
 def run_command(desktop, hub, jobs, memory, arguments):
     command = arguments["command"]
     background = arguments.get("background")
@@ -318,7 +330,7 @@ def run_command(desktop, hub, jobs, memory, arguments):
     if not background:
         argv = desktop_argv(command, memory.path.parent / "apps.md")
         if argv:
-            return [text(desktop.run_argv(argv))]
+            return refused_website(hub, argv) or [text(desktop.run_argv(argv))]
     sandboxed = sandbox_available() and not arguments.get("outside_sandbox")
     risk = command_risk(command)
 
@@ -403,7 +415,9 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         def launch():
             desktop.launch(shlex.join(argv) if argv else arguments["command"])
             return screenshot_content(desktop.settled_screenshot())
-        return launch() if argv else guarded(hub, arguments["command"], launch)
+        if not argv:
+            return guarded(hub, arguments["command"], launch)
+        return refused_website(hub, argv) or launch()
     if name == "do_actions":
         for index, step in enumerate(arguments["steps"]):
             if index:
@@ -463,16 +477,17 @@ def handle_message(desktop, hub, memory, jobs, message):
 
 
 def main():
-    from pathlib import Path
-
     from daemon.desktop import Desktop, ocr_languages
     from daemon.hub import HubClient
     from daemon.memory import Memory
     from daemon.pointer import VirtualPointer
+    from daemon.proxy import SOCKET_NAME
     from daemon.setup import installed_ocr_codes, read_config
 
-    desktop = Desktop(VirtualPointer(), ocr_language=ocr_languages(read_config().get("language", "en"), installed_ocr_codes()))
-    hub = HubClient(os.environ.get("OMADIVE_HUB", ""))
+    hub_path = os.environ.get("OMADIVE_HUB", "")
+    proxy = str(Path(hub_path).parent / SOCKET_NAME) if hub_path else None
+    desktop = Desktop(VirtualPointer(), ocr_language=ocr_languages(read_config().get("language", "en"), installed_ocr_codes()), proxy=proxy)
+    hub = HubClient(hub_path)
     memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
     jobs = HubJobs(hub)
     for line in sys.stdin:

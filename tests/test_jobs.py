@@ -35,6 +35,14 @@ class JobsTest(unittest.TestCase):
 
         self.assertIn("session=\n", self.finished[0]["output"])
 
+    def test_a_sandboxed_job_reaches_the_network_through_the_proxy(self):
+        jobs = Jobs(lambda job: None, proxy="/run/user/1000/omadive-x/proxy.sock")
+
+        with mock.patch("daemon.jobs.sandbox_argv", return_value=["true"]) as sandbox:
+            jobs.start("curl -O https://example.com/a.zip", sandboxed=True)
+
+        sandbox.assert_called_once_with("curl -O https://example.com/a.zip", "/run/user/1000/omadive-x/proxy.sock")
+
     def test_status_of_a_finished_job_shows_exit_code_and_output(self):
         job_id = self.jobs.start("echo half; exit 3")
         self.done.wait(5)

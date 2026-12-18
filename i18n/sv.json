@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Köra med administratörsrättigheter",
   "risk.modify sensitive files": "Ändra känsliga filer",
   "risk.read private files": "Läsa privata filer",
+  "risk.connect to a website": "Ansluta till en webbplats",
   "risk.modify files outside your user folders": "Ändra filer utanför dina användarmappar",
   "risk.modify system files": "Ändra systemfiler",
   "risk.change system services": "Ändra systemtjänster",

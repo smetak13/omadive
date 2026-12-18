@@ -30,15 +30,16 @@ def program_name(command):
 
 
 class Jobs:
-    def __init__(self, notify):
+    def __init__(self, notify, proxy=None):
         self.notify = notify
+        self.proxy = proxy
         self.jobs = {}
         self.ids = itertools.count(1)
         self.lock = threading.Lock()
 
     def start(self, command, label="", sandboxed=False):
         output = tempfile.TemporaryFile()
-        argv = sandbox_argv(command) if sandboxed else ["bash", "-lc", command]
+        argv = sandbox_argv(command, self.proxy) if sandboxed else ["bash", "-lc", command]
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         with self.lock:
             job_id = next(self.ids)

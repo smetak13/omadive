@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Yönetici haklarıyla çalıştır",
   "risk.modify sensitive files": "Hassas dosyaları değiştir",
   "risk.read private files": "Özel dosyaları oku",
+  "risk.connect to a website": "Bir web sitesine bağlan",
   "risk.modify files outside your user folders": "Kullanıcı klasörlerin dışındaki dosyaları değiştir",
   "risk.modify system files": "Sistem dosyalarını değiştir",
   "risk.change system services": "Sistem hizmetlerini değiştir",

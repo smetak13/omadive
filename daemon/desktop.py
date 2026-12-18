@@ -275,8 +275,9 @@ def ocr_languages(language, installed):
 
 
 class Desktop:
-    def __init__(self, pointer, max_width=1280, ocr_language="eng"):
+    def __init__(self, pointer, max_width=1280, ocr_language="eng", proxy=None):
         self.pointer = pointer
+        self.proxy = proxy
         self.ocr_language = ocr_language
         self.max_width = max_width
         self.frame = None
@@ -425,7 +426,7 @@ class Desktop:
         hyprctl_dispatch(show_workspace_expression(workspace, monitor or orb_monitor()))
 
     def run_command(self, command, timeout=60, sandboxed=False):
-        return self.run_argv(sandbox_argv(command) if sandboxed else ["bash", "-lc", command], timeout)
+        return self.run_argv(sandbox_argv(command, self.proxy) if sandboxed else ["bash", "-lc", command], timeout)
 
     @staticmethod
     def run_argv(argv, timeout=60):

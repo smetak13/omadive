@@ -1,12 +1,16 @@
+import http.server
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from daemon.proxy import EgressProxy
 from daemon.sandbox import sandbox_argv
+from tests.test_proxy import Website
 
 
 @unittest.skipUnless(shutil.which("bwrap"), "bubblewrap is not installed")
@@ -97,6 +101,33 @@ class SandboxTest(unittest.TestCase):
         result = self.run_sandboxed("echo token=$API_TOKEN")
 
         self.assertEqual(result.stdout.strip(), "token=")
+
+    def test_commands_have_no_direct_network(self):
+        result = self.run_sandboxed("exec 3<>/dev/tcp/1.1.1.1/53")
+
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_websites_are_reached_only_through_the_proxy(self):
+        website = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Website)
+        threading.Thread(target=website.serve_forever, daemon=True).start()
+        self.addCleanup(website.server_close)
+        self.addCleanup(website.shutdown)
+        port = website.server_address[1]
+        asked = []
+        proxy = EgressProxy(str(self.runtime / "proxy.sock"), lambda host: asked.append(host) or True)
+        proxy.start()
+        self.addCleanup(proxy.close)
+
+        with mock.patch.multiple("daemon.proxy", ALLOWED_PORTS={port}, is_public=lambda address: True):
+            result = subprocess.run(sandbox_argv(f"curl -s http://127.0.0.1:{port}/", proxy.path), capture_output=True, text=True, timeout=30)
+
+        self.assertEqual(result.stdout, "hello from the website")
+        self.assertEqual(asked, ["127.0.0.1"])
+
+    def test_the_command_exit_code_is_kept(self):
+        result = self.run_sandboxed("exit 3")
+
+        self.assertEqual(result.returncode, 3)
 
     def test_hidden_home_files_and_home_bin_are_read_only(self):
         for target in (".bashrc", ".config/autostart.conf", "bin/tool"):

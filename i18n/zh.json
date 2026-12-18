@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "以管理员权限运行",
   "risk.modify sensitive files": "修改敏感文件",
   "risk.read private files": "读取私人文件",
+  "risk.connect to a website": "连接到网站",
   "risk.modify files outside your user folders": "修改用户文件夹以外的文件",
   "risk.modify system files": "修改系统文件",
   "risk.change system services": "更改系统服务",

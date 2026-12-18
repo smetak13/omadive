@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Mit Administratorrechten ausführen",
   "risk.modify sensitive files": "Sensible Dateien ändern",
   "risk.read private files": "Private Dateien lesen",
+  "risk.connect to a website": "Mit einer Website verbinden",
   "risk.modify files outside your user folders": "Dateien außerhalb deiner Benutzerordner ändern",
   "risk.modify system files": "Systemdateien ändern",
   "risk.change system services": "Systemdienste ändern",

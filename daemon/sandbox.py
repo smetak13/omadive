@@ -1,8 +1,10 @@
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from daemon.files import OMADIVE_DIR, PRIVATE_PATHS, STATE_DIR, user_folders
+from daemon.forwarder import PROXY_PORT
 
 KEPT_VARIABLES = (
     "HOME", "USER", "LOGNAME", "PATH", "SHELL", "LANG", "LANGUAGE", "TERM", "TZ",
@@ -10,6 +12,7 @@ KEPT_VARIABLES = (
 )
 SYSTEM_BUS = Path("/run/dbus")
 EXECUTABLE = 0o111
+SANDBOX_PROXY_PATH = "/tmp/.omadive-proxy.sock"
 
 
 def available():
@@ -46,11 +49,21 @@ def _hide(path):
     return []
 
 
-def sandbox_argv(command):
+def _through_proxy(proxy, shell):
+    proxy_url = f"http://127.0.0.1:{PROXY_PORT}"
+    variables = {"PYTHONPATH": str(OMADIVE_DIR)}
+    for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        variables[name] = proxy_url
+    mounts = ["--bind", proxy, SANDBOX_PROXY_PATH]
+    settings = [part for name, value in variables.items() for part in ("--setenv", name, value)]
+    return mounts, settings, [sys.executable, "-m", "daemon.forwarder", SANDBOX_PROXY_PATH, *shell]
+
+
+def sandbox_argv(command, proxy=None):
     home = Path.home()
     argv = [
         "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
-        "--unshare-pid", "--unshare-ipc", "--new-session", "--die-with-parent",
+        "--unshare-pid", "--unshare-ipc", "--unshare-net", "--new-session", "--die-with-parent",
     ]
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     for session in (Path(runtime) if runtime else None, SYSTEM_BUS):
@@ -67,4 +80,8 @@ def sandbox_argv(command):
     argv += ["--ro-bind", str(OMADIVE_DIR), str(OMADIVE_DIR)]
     for relative in PRIVATE_PATHS:
         argv += _hide((home / relative).resolve())
-    return [*argv, "--clearenv", *_environment(), "bash", "--noprofile", "--norc", "-c", command]
+    shell = ["bash", "--noprofile", "--norc", "-c", command]
+    if not proxy:
+        return [*argv, "--clearenv", *_environment(), *shell]
+    mounts, settings, wrapped = _through_proxy(proxy, shell)
+    return [*argv, *mounts, "--clearenv", *_environment(), *settings, *wrapped]

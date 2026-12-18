@@ -7,7 +7,7 @@ from unittest import mock
 
 from daemon.strings import Strings
 
-from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice
+from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice, load_websites
 
 
 class RuntimeDirectoryTest(unittest.TestCase):
@@ -148,7 +148,99 @@ def busy_daemon(request):
     daemon.desktop = FakeDesktop()
     daemon.sent = []
     daemon.send = daemon.sent.append
+    daemon.host_lock = threading.Lock()
+    daemon.approved_hosts = set()
+    daemon.refused_hosts = set()
     return daemon
+
+
+class WebsiteApprovalTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.websites = Path(self.directory.name) / "websites.json"
+
+    def daemon(self):
+        daemon = busy_daemon("compare keyboard prices")
+        daemon.websites_path = self.websites
+        daemon.approved_hosts = load_websites(self.websites)
+        return daemon
+
+    def test_an_approved_website_is_remembered_in_later_sessions(self):
+        first = self.daemon()
+        first._wait_for_reply = mock.Mock(return_value="yes")
+        first.respond({"op": "approve_host", "host": "www.amazon.it"})
+        later = self.daemon()
+        later._wait_for_reply = mock.Mock()
+
+        answer = later.respond({"op": "approve_host", "host": "www.amazon.it"})
+
+        self.assertEqual(answer, {"approved": True})
+        later._wait_for_reply.assert_not_called()
+
+    def test_a_website_with_or_without_www_is_asked_about_once(self):
+        daemon = self.daemon()
+        daemon._wait_for_reply = mock.Mock(return_value="yes")
+
+        daemon.respond({"op": "approve_host", "host": "fragrantica.com"})
+        answer = daemon.respond({"op": "approve_host", "host": "www.fragrantica.com"})
+
+        self.assertEqual(answer, {"approved": True})
+        daemon._wait_for_reply.assert_called_once_with("confirm", "Connect to a website: fragrantica.com")
+
+    def test_subdomains_of_one_site_are_asked_about_once(self):
+        daemon = self.daemon()
+        daemon._wait_for_reply = mock.Mock(return_value="yes")
+
+        daemon.respond({"op": "approve_host", "host": "platform.openai.com"})
+        answer = daemon.respond({"op": "approve_host", "host": "openai.com"})
+
+        self.assertEqual(answer, {"approved": True})
+        daemon._wait_for_reply.assert_called_once_with("confirm", "Connect to a website: openai.com")
+
+    def test_sites_on_shared_hosting_are_asked_about_separately(self):
+        daemon = self.daemon()
+        daemon._wait_for_reply = mock.Mock(return_value="yes")
+
+        daemon.respond({"op": "approve_host", "host": "someone.github.io"})
+        daemon.respond({"op": "approve_host", "host": "attacker.github.io"})
+
+        self.assertEqual(daemon._wait_for_reply.call_count, 2)
+
+    def test_a_refused_website_is_not_remembered_in_later_sessions(self):
+        first = self.daemon()
+        first._wait_for_reply = mock.Mock(return_value="no")
+        first.respond({"op": "approve_host", "host": "tracker.example"})
+        later = self.daemon()
+        later._wait_for_reply = mock.Mock(return_value="yes")
+
+        later.respond({"op": "approve_host", "host": "tracker.example"})
+
+        later._wait_for_reply.assert_called_once()
+
+    def test_a_website_is_asked_about_only_once(self):
+        daemon = self.daemon()
+        daemon._wait_for_reply = mock.Mock(return_value="yes")
+
+        first = daemon.respond({"op": "approve_host", "host": "www.amazon.it"})
+        second = daemon.respond({"op": "approve_host", "host": "www.amazon.it"})
+
+        self.assertEqual((first, second), ({"approved": True}, {"approved": True}))
+        daemon._wait_for_reply.assert_called_once_with("confirm", "Connect to a website: amazon.it")
+
+    def test_a_refused_website_is_not_asked_again_until_the_user_speaks(self):
+        daemon = self.daemon()
+        daemon._wait_for_reply = mock.Mock(return_value="no")
+
+        refused = daemon.respond({"op": "approve_host", "host": "tracker.example"})
+        daemon.respond({"op": "approve_host", "host": "tracker.example"})
+        asked_before = daemon._wait_for_reply.call_count
+        daemon.on_utterance("actually, go ahead")
+        daemon.respond({"op": "approve_host", "host": "tracker.example"})
+
+        self.assertEqual(refused, {"approved": False})
+        self.assertEqual(asked_before, 1)
+        self.assertEqual(daemon._wait_for_reply.call_count, 2)
 
 
 class InterruptTest(unittest.TestCase):

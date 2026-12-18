@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Spustit s právy správce",
   "risk.modify sensitive files": "Změnit citlivé soubory",
   "risk.read private files": "Číst soukromé soubory",
+  "risk.connect to a website": "Připojit se k webu",
   "risk.modify files outside your user folders": "Změnit soubory mimo tvé uživatelské složky",
   "risk.modify system files": "Změnit systémové soubory",
   "risk.change system services": "Změnit systémové služby",

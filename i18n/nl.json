@@ -21,6 +21,7 @@
   "risk.run with administrator rights": "Uitvoeren met beheerdersrechten",
   "risk.modify sensitive files": "Gevoelige bestanden wijzigen",
   "risk.read private files": "Privébestanden lezen",
+  "risk.connect to a website": "Verbinden met een website",
   "risk.modify files outside your user folders": "Bestanden buiten je gebruikersmappen wijzigen",
   "risk.modify system files": "Systeembestanden wijzigen",
   "risk.change system services": "Systeemdiensten wijzigen",
