@@ -159,11 +159,24 @@ ACCESSIBILITY_HELPER = Path(__file__).with_name("accessibility.py")
 INACCESSIBLE_APPS = STATE_DIR / "no-accessibility.json"
 
 
-def read_inaccessible_apps():
+CERTAIN_MISSES = 3
+CERTAIN_MISS_SPAN_SECONDS = 60
+
+
+def read_accessibility_misses():
     try:
         return json.loads(INACCESSIBLE_APPS.read_text())
     except FileNotFoundError:
-        return []
+        return {}
+
+
+def write_accessibility_misses(misses):
+    INACCESSIBLE_APPS.parent.mkdir(parents=True, exist_ok=True)
+    INACCESSIBLE_APPS.write_text(json.dumps(misses, indent=1))
+
+
+def surely_inaccessible(record):
+    return record["count"] >= CERTAIN_MISSES and record["last"] - record["first"] >= CERTAIN_MISS_SPAN_SECONDS
 
 
 def accessibility(*args):
@@ -423,13 +436,19 @@ class Desktop:
 
     def find_ui(self, query):
         window = hyprctl_json("activewindow")
-        inaccessible = read_inaccessible_apps()
-        if window.get("class") in inaccessible:
+        app = window.get("class", "")
+        misses = read_accessibility_misses()
+        if app in misses and surely_inaccessible(misses[app]):
             return []
         reply = accessibility("find", str(window.get("pid", 0)), query)
-        if not reply["accessible"]:
-            INACCESSIBLE_APPS.parent.mkdir(parents=True, exist_ok=True)
-            INACCESSIBLE_APPS.write_text(json.dumps(sorted({*inaccessible, window.get("class", "")})))
+        if reply["accessible"]:
+            if misses.pop(app, None) is not None:
+                write_accessibility_misses(misses)
+        else:
+            now = time.time()
+            record = misses.setdefault(app, {"count": 0, "first": now})
+            record.update(count=record["count"] + 1, last=now)
+            write_accessibility_misses(misses)
         self.ui_names.update((element["id"], element["name"]) for element in reply["elements"])
         return reply["elements"]
 

@@ -299,25 +299,40 @@ class AccessibilityTest(unittest.TestCase):
 
         self.assertEqual(run.call_args.args[0][-3:], ["invoke", "41:1.0.4", "Cancel"])
 
-    def test_find_ui_remembers_an_app_that_exposes_nothing(self):
-        desktop = Desktop(pointer=mock.Mock())
-
+    def find_in(self, desktop, accessible, now):
+        reply = self.helper_reply({"elements": [], "accessible": accessible})
         with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "brave-browser"}), \
-                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"elements": [], "accessible": False})):
+                mock.patch("daemon.desktop.subprocess.run", return_value=reply) as run, \
+                mock.patch("daemon.desktop.time.time", return_value=now):
             desktop.find_ui("search")
+        return run.called
 
-        self.assertEqual(json.loads(self.inaccessible.read_text()), ["brave-browser"])
-
-    def test_find_ui_skips_the_helper_for_a_remembered_app(self):
-        self.inaccessible.write_text(json.dumps(["brave-browser"]))
+    def test_find_ui_skips_an_app_that_exposed_nothing_three_times_over_a_minute(self):
         desktop = Desktop(pointer=mock.Mock())
+        for now in (0, 30, 60):
+            self.find_in(desktop, False, now)
 
-        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "brave-browser"}), \
-                mock.patch("daemon.desktop.subprocess.run") as run:
-            found = desktop.find_ui("search")
+        asked = self.find_in(desktop, False, 61)
 
-        self.assertEqual(found, [])
-        run.assert_not_called()
+        self.assertFalse(asked)
+
+    def test_find_ui_keeps_asking_when_the_misses_came_within_a_minute(self):
+        desktop = Desktop(pointer=mock.Mock())
+        for now in (0, 5, 10):
+            self.find_in(desktop, False, now)
+
+        asked = self.find_in(desktop, False, 11)
+
+        self.assertTrue(asked)
+
+    def test_find_ui_forgets_the_misses_once_the_app_exposes_controls(self):
+        desktop = Desktop(pointer=mock.Mock())
+        for now, accessible in ((0, False), (30, False), (40, True), (60, False)):
+            self.find_in(desktop, accessible, now)
+
+        asked = self.find_in(desktop, False, 61)
+
+        self.assertTrue(asked)
 
     def test_invoke_ui_reports_the_helper_error(self):
         desktop = Desktop(pointer=mock.Mock())
