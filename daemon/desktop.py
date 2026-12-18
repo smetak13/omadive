@@ -400,6 +400,10 @@ class Desktop:
         self.move(x, y)
         self.pointer.scroll(direction, amount)
 
+    def window_layout(self):
+        addresses = tuple(sorted(client["address"] for client in hyprctl_json("clients")))
+        return addresses, hyprctl_json("activewindow").get("address", "")
+
     def type_text(self, text):
         subprocess.run(["wtype", "--", text], check=True)
 

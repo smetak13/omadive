@@ -290,6 +290,9 @@ SANDBOX_HINT = (
 )
 
 
+WINDOWS_CHANGED = "Stopped after step {done} of {total}: a window opened, closed or took focus. Plan the remaining steps from this screenshot."
+
+
 STEP_ACTIONS = ("click", "drag", "scroll", "type_text", "press_keys")
 
 
@@ -425,9 +428,13 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
             return guarded(hub, arguments["command"], launch)
         return refused_website(hub, argv) or launch()
     if name == "do_actions":
-        for index, step in enumerate(arguments["steps"]):
+        steps = arguments["steps"]
+        layout = desktop.window_layout()
+        for index, step in enumerate(steps):
             if index:
                 desktop.settle()
+                if desktop.window_layout() != layout:
+                    return [text(WINDOWS_CHANGED.format(done=index, total=len(steps))), *screenshot_content(desktop.settled_screenshot())]
             if step.get("action") not in STEP_ACTIONS:
                 raise ValueError(f"unknown step action: {step.get('action')}")
             act(desktop, step["action"], step)

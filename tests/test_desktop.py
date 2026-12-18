@@ -252,6 +252,17 @@ class FreshSessionClickTest(unittest.TestCase):
         dispatch.assert_called_once_with("hl.dsp.cursor.move({x=3840,y=540})")
 
 
+class WindowLayoutTest(unittest.TestCase):
+    def test_layout_ignores_the_order_hyprland_lists_windows_in(self):
+        replies = {"clients": [{"address": "0xb"}, {"address": "0xa"}], "activewindow": {"address": "0xb"}}
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.hyprctl_json", side_effect=lambda name: replies[name]):
+            layout = desktop.window_layout()
+
+        self.assertEqual(layout, (("0xa", "0xb"), "0xb"))
+
+
 class ToMonitorTest(unittest.TestCase):
     def test_screenshot_pixels_become_logical_pixels_on_the_monitor(self):
         frame = Frame("eDP-2", 2560, 0, 720, 450, 0.5)

@@ -16,6 +16,10 @@ class FakeDesktop:
         self.sandboxed = []
         self.output = "exit code 0\nhello"
         self.frame = Frame("eDP-2", 0, 0, 1440, 900, 1.0)
+        self.layouts = []
+
+    def window_layout(self):
+        return self.layouts.pop(0) if self.layouts else ((), "")
 
     def screenshot(self):
         return self.frame, b"jpeg-bytes"
@@ -444,6 +448,15 @@ class HandleMessageTest(unittest.TestCase):
         self.assertEqual(self.desktop.calls, [("click", 66, 273, "left", 1), ("settle",), ("drag", 180, 273, 408, 520)])
         images = [block for block in response["result"]["content"] if block["type"] == "image"]
         self.assertEqual(len(images), 1)
+
+    def test_do_actions_stops_when_a_window_opens_after_a_step(self):
+        self.desktop.layouts = [(("0xa",), "0xa"), (("0xa", "0xb"), "0xb")]
+        steps = [{"action": "click", "x": 10, "y": 20}, {"action": "click", "x": 30, "y": 40}]
+
+        response = self.call("do_actions", {"steps": steps})
+
+        self.assertEqual([call for call in self.desktop.calls if call[0] == "click"], [("click", 10, 20, "left", 1)])
+        self.assertIn("Stopped after step 1 of 2", self.texts(response)[0])
 
     def test_type_text_with_replace_selects_the_field_content_first(self):
         self.call("type_text", {"text": "demo-edited.jpg", "replace": True})
