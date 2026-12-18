@@ -34,6 +34,16 @@ class WtypeArgsForKeysTest(unittest.TestCase):
             wtype_args_for_keys("hyper+a")
 
 
+class TypeTextTest(unittest.TestCase):
+    def test_replace_selects_and_types_in_one_wtype_call(self):
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.subprocess.run") as run:
+            desktop.type_text("demo-edited.jpg", replace=True)
+
+        run.assert_called_once_with(["wtype", "-M", "ctrl", "-k", "a", "-m", "ctrl", "--", "demo-edited.jpg"], check=True)
+
+
 class AppNameTest(unittest.TestCase):
     def test_a_window_class_becomes_a_short_app_name(self):
         cases = [

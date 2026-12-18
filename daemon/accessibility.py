@@ -42,7 +42,7 @@ def current_value(node, role):
     if role in ("spin button", "slider") and node.get_value_iface() is not None:
         return f"{node.get_current_value():g}"
     if role in FIELD_ROLES and node.get_text_iface() is not None:
-        return node.get_text(0, -1)
+        return Atspi.Text.get_text(node, 0, -1)
     return None
 
 

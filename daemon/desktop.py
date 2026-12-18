@@ -460,8 +460,9 @@ class Desktop:
         addresses = tuple(sorted(client["address"] for client in hyprctl_json("clients")))
         return addresses, hyprctl_json("activewindow").get("address", "")
 
-    def type_text(self, text):
-        subprocess.run(["wtype", "--", text], check=True)
+    def type_text(self, text, replace=False):
+        select_all = wtype_args_for_keys("ctrl+a") if replace else []
+        subprocess.run(["wtype", *select_all, "--", text], check=True)
 
     def press_keys(self, combo):
         subprocess.run(["wtype", *wtype_args_for_keys(combo)], check=True)

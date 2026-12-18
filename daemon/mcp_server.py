@@ -326,9 +326,7 @@ def act(desktop, name, arguments):
     elif name == "scroll":
         desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
     elif name == "type_text":
-        if arguments.get("replace"):
-            desktop.press_keys("ctrl+a")
-        desktop.type_text(arguments["text"])
+        desktop.type_text(arguments["text"], arguments.get("replace", False))
     elif name == "press_keys":
         desktop.press_keys(arguments["keys"])
 

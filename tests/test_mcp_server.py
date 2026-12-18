@@ -46,8 +46,8 @@ class FakeDesktop:
     def launch(self, command):
         self.calls.append(("launch", command))
 
-    def type_text(self, text):
-        self.calls.append(("type", text))
+    def type_text(self, text, replace=False):
+        self.calls.append(("type", text, replace))
 
     def press_keys(self, keys):
         self.calls.append(("keys", keys))
@@ -504,10 +504,10 @@ class HandleMessageTest(unittest.TestCase):
         self.assertEqual(self.desktop.calls, [("invoke_ui", "41:2.4", "3600")])
         self.assertEqual(response["result"]["content"][-1]["type"], "image")
 
-    def test_type_text_with_replace_selects_the_field_content_first(self):
+    def test_type_text_passes_replace_to_the_desktop(self):
         self.call("type_text", {"text": "demo-edited.jpg", "replace": True})
 
-        self.assertEqual(self.desktop.calls, [("keys", "ctrl+a"), ("type", "demo-edited.jpg")])
+        self.assertEqual(self.desktop.calls, [("type", "demo-edited.jpg", True)])
 
     def test_draw_on_screen_sends_marks_in_monitor_pixels_to_the_orb(self):
         self.desktop.frame = Frame("eDP-2", 0, 0, 720, 450, 0.5)
