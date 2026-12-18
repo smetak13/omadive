@@ -25,6 +25,9 @@ def schema(properties=None, required=()):
     return {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
 
 
+REPLACE = {"type": "boolean", "description": "Replace the field's current content, e.g. a prefilled file name"}
+
+
 TOOLS = [
     {
         "name": "screenshot",
@@ -74,6 +77,7 @@ TOOLS = [
                         "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
                         "amount": {"type": "integer", "minimum": 1, "maximum": 20},
                         "text": {"type": "string"},
+                        "replace": REPLACE,
                         "keys": {"type": "string"},
                     },
                     "required": ["action"],
@@ -104,7 +108,7 @@ TOOLS = [
     {
         "name": "type_text",
         "description": "Type text into the focused window. Returns a new screenshot.",
-        "inputSchema": schema({"text": {"type": "string"}}, ["text"]),
+        "inputSchema": schema({"text": {"type": "string"}, "replace": REPLACE}, ["text"]),
     },
     {
         "name": "press_keys",
@@ -297,6 +301,8 @@ def act(desktop, name, arguments):
     elif name == "scroll":
         desktop.scroll(arguments["x"], arguments["y"], arguments["direction"], arguments.get("amount", 3))
     elif name == "type_text":
+        if arguments.get("replace"):
+            desktop.press_keys("ctrl+a")
         desktop.type_text(arguments["text"])
     elif name == "press_keys":
         desktop.press_keys(arguments["keys"])
