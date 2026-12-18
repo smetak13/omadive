@@ -154,6 +154,17 @@ def focused_app():
         return ""
 
 
+ACCESSIBILITY_HELPER = Path(__file__).with_name("accessibility.py")
+
+
+def accessibility(*args):
+    output = subprocess.run(["/usr/bin/python3", "-I", str(ACCESSIBILITY_HELPER), *args], capture_output=True, text=True, timeout=20, check=True).stdout
+    reply = json.loads(output)
+    if isinstance(reply, dict) and "error" in reply:
+        raise ValueError(reply["error"])
+    return reply
+
+
 def hyprctl_json(*args):
     output = subprocess.run(["hyprctl", "-j", *args], capture_output=True, text=True, check=True).stdout
     return json.loads(output)
@@ -281,6 +292,7 @@ class Desktop:
         self.ocr_language = ocr_language
         self.max_width = max_width
         self.frame = None
+        self.ui_names = {}
 
     def screenshot(self):
         self.frame = Frame.for_monitor(focused_monitor(hyprctl_json("monitors")), self.max_width)
@@ -399,6 +411,14 @@ class Desktop:
     def scroll(self, x, y, direction, amount):
         self.move(x, y)
         self.pointer.scroll(direction, amount)
+
+    def find_ui(self, query):
+        elements = accessibility("find", str(hyprctl_json("activewindow").get("pid", 0)), query)
+        self.ui_names.update((element["id"], element["name"]) for element in elements)
+        return elements
+
+    def invoke_ui(self, element, value=None):
+        accessibility("invoke", element, self.ui_names.get(element, ""), *([] if value is None else [value]))
 
     def window_layout(self):
         addresses = tuple(sorted(client["address"] for client in hyprctl_json("clients")))

@@ -111,6 +111,16 @@ TOOLS = [
         "inputSchema": schema({"text": {"type": "string"}, "replace": REPLACE}, ["text"]),
     },
     {
+        "name": "find_ui",
+        "description": "Find menu items, buttons and fields of the focused app by name, also inside closed menus.",
+        "inputSchema": schema({"query": {"type": "string"}}, ["query"]),
+    },
+    {
+        "name": "invoke_ui",
+        "description": "Use an element from find_ui: click it, or set a field to value. Returns a new screenshot.",
+        "inputSchema": schema({"id": {"type": "string"}, "value": {"type": "string"}}, ["id"]),
+    },
+    {
         "name": "press_keys",
         "description": "Press a key combination such as 'ctrl+l', 'Return', 'super+space', 'alt+Tab'. Returns a new screenshot.",
         "inputSchema": schema({"keys": {"type": "string"}}, ["keys"]),
@@ -246,6 +256,18 @@ def text(value):
 
 def image(jpeg):
     return {"type": "image", "data": base64.b64encode(jpeg).decode("ascii"), "mimeType": "image/jpeg"}
+
+
+UI_NOT_FOUND = "Nothing matching in the focused app's menus, buttons and fields. Use the screenshot instead."
+
+
+def ui_line(element):
+    line = f"[{element['id']}] {element['role']} \"{element['name']}\" in {element['place']}"
+    if "value" in element:
+        line += f", value {element['value']}"
+    if not element["enabled"]:
+        line += " (disabled)"
+    return line
 
 
 def screenshot_content(capture):
@@ -386,6 +408,9 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         return [text(f"Drew {len(marks)} mark(s) on {frame.monitor_name}." if marks else "Cleared the drawing.")]
     if name == "list_windows":
         return [text(json.dumps(desktop.list_windows(), ensure_ascii=False))]
+    if name == "find_ui":
+        elements = desktop.find_ui(arguments["query"])
+        return [text("\n".join(ui_line(element) for element in elements) if elements else UI_NOT_FOUND)]
     if name == "run_command":
         return run_command(desktop, hub, jobs, memory, arguments)
     if name == "job_status":
@@ -441,6 +466,8 @@ def call_tool(desktop, hub, memory, jobs, name, arguments):
         return screenshot_content(desktop.settled_screenshot())
     if name in STEP_ACTIONS:
         act(desktop, name, arguments)
+    elif name == "invoke_ui":
+        desktop.invoke_ui(arguments["id"], arguments.get("value"))
     elif name == "focus_window":
         desktop.focus_window(arguments["address"])
     elif name == "move_window":

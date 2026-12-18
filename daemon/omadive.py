@@ -76,7 +76,7 @@ def fresh_session_note(request, actions):
 
 
 STATUS_KEYS = {
-    "screenshot": "status.looking",
+    "screenshot": "status.looking", "find_ui": "status.looking",
     "draw_on_screen": "status.marking",
     "list_windows": "status.windows", "focus_window": "status.windows", "move_window": "status.windows", "show_workspace": "status.windows",
     "close_window": "status.closing",
@@ -92,7 +92,7 @@ COMMAND_STATUS_KEYS = {"run_command": "status.running", "launch_app": "status.op
 INPUT_STATUS_KEYS = {
     "click": ("status.using", "status.working"), "drag": ("status.using", "status.working"),
     "scroll": ("status.using", "status.working"), "press_keys": ("status.using", "status.working"),
-    "do_actions": ("status.using", "status.working"), "type_text": ("status.typingIn", "status.typing"),
+    "do_actions": ("status.using", "status.working"), "invoke_ui": ("status.using", "status.working"), "type_text": ("status.typingIn", "status.typing"),
 }
 FILE_STATUS_KEYS = {"read_file": "status.reading", "write_file": "status.writing", "edit_file": "status.editing"}
 

@@ -1,4 +1,5 @@
 import itertools
+import json
 import tempfile
 import time
 import unittest
@@ -261,6 +262,41 @@ class WindowLayoutTest(unittest.TestCase):
             layout = desktop.window_layout()
 
         self.assertEqual(layout, (("0xa", "0xb"), "0xb"))
+
+
+class AccessibilityTest(unittest.TestCase):
+    def helper_reply(self, payload):
+        return mock.Mock(stdout=json.dumps(payload))
+
+    def test_find_ui_asks_the_helper_about_the_focused_app(self):
+        elements = [{"id": "41:0.6.9", "role": "menu item", "name": "Levels...", "place": "Colors", "enabled": True}]
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41}), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply(elements)) as run:
+            found = desktop.find_ui("levels")
+
+        self.assertEqual(found, elements)
+        self.assertEqual(run.call_args.args[0][-3:], ["find", "41", "levels"])
+
+    def test_invoke_ui_tells_the_helper_which_name_it_found_there(self):
+        elements = [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}]
+        desktop = Desktop(pointer=mock.Mock())
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41}), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply(elements)):
+            desktop.find_ui("cancel")
+
+        with mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({})) as run:
+            desktop.invoke_ui("41:1.0.4")
+
+        self.assertEqual(run.call_args.args[0][-3:], ["invoke", "41:1.0.4", "Cancel"])
+
+    def test_invoke_ui_reports_the_helper_error(self):
+        desktop = Desktop(pointer=mock.Mock())
+
+        with mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"error": "The window changed; call find_ui again."})):
+            with self.assertRaisesRegex(ValueError, "call find_ui again"):
+                desktop.invoke_ui("41:0.6.9")
 
 
 class ToMonitorTest(unittest.TestCase):

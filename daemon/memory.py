@@ -1,7 +1,7 @@
 import re
 
 MAX_NOTE_CHARS = 200
-MAX_NOTES = 60
+MAX_NOTES = 50
 HEADER = "# Omadive memory\n\nWorkflow notes Omadive keeps about how the user works. Edit or delete lines freely.\n\n"
 SENSITIVE = [
     (r"[\w.+-]+@[\w-]+\.[\w.]+", "email addresses"),

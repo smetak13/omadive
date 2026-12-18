@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from daemon.desktop import Frame
-from daemon.mcp_server import HubJobs, handle_message
+from daemon.mcp_server import UI_NOT_FOUND, HubJobs, handle_message
 from daemon.memory import Memory
 from daemon.pointer import PointerUnavailable
 
@@ -17,6 +17,14 @@ class FakeDesktop:
         self.output = "exit code 0\nhello"
         self.frame = Frame("eDP-2", 0, 0, 1440, 900, 1.0)
         self.layouts = []
+        self.ui_elements = []
+
+    def find_ui(self, query):
+        self.calls.append(("find_ui", query))
+        return self.ui_elements
+
+    def invoke_ui(self, element, value=None):
+        self.calls.append(("invoke_ui", element, value))
 
     def window_layout(self):
         return self.layouts.pop(0) if self.layouts else ((), "")
@@ -457,6 +465,44 @@ class HandleMessageTest(unittest.TestCase):
 
         self.assertEqual([call for call in self.desktop.calls if call[0] == "click"], [("click", 10, 20, "left", 1)])
         self.assertIn("Stopped after step 1 of 2", self.texts(response)[0])
+
+    def test_tools_list_offers_finding_and_using_app_elements(self):
+        response = handle_message(self.desktop, self.hub, self.memory, self.jobs, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+        names = {tool["name"] for tool in response["result"]["tools"]}
+        self.assertTrue({"find_ui", "invoke_ui"} <= names)
+
+    def test_find_ui_lists_each_element_with_its_id_role_name_and_place(self):
+        self.desktop.ui_elements = [{"id": "41:0.6.9", "role": "menu item", "name": "Levels...", "place": "Colors", "enabled": True}]
+
+        response = self.call("find_ui", {"query": "levels"})
+
+        self.assertEqual(self.texts(response), ["[41:0.6.9] menu item \"Levels...\" in Colors"])
+
+    def test_find_ui_marks_disabled_elements(self):
+        self.desktop.ui_elements = [{"id": "41:0.1", "role": "menu item", "name": "Paste", "place": "Edit", "enabled": False}]
+
+        response = self.call("find_ui", {"query": "paste"})
+
+        self.assertEqual(self.texts(response), ["[41:0.1] menu item \"Paste\" in Edit (disabled)"])
+
+    def test_find_ui_shows_the_current_value_of_a_field(self):
+        self.desktop.ui_elements = [{"id": "41:2.4", "role": "spin button", "name": "Height", "place": "Canvas Size", "enabled": True, "value": "4096"}]
+
+        response = self.call("find_ui", {"query": "height"})
+
+        self.assertEqual(self.texts(response), ["[41:2.4] spin button \"Height\" in Canvas Size, value 4096"])
+
+    def test_find_ui_without_matches_says_to_use_the_screen(self):
+        response = self.call("find_ui", {"query": "vignette"})
+
+        self.assertEqual(self.texts(response), [UI_NOT_FOUND])
+
+    def test_invoke_ui_uses_the_element_and_returns_a_fresh_screenshot(self):
+        response = self.call("invoke_ui", {"id": "41:2.4", "value": "3600"})
+
+        self.assertEqual(self.desktop.calls, [("invoke_ui", "41:2.4", "3600")])
+        self.assertEqual(response["result"]["content"][-1]["type"], "image")
 
     def test_type_text_with_replace_selects_the_field_content_first(self):
         self.call("type_text", {"text": "demo-edited.jpg", "replace": True})
