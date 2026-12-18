@@ -2,11 +2,12 @@ import http.server
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from daemon.proxy import EgressProxy
+from daemon.proxy import EgressProxy, relay_both_ways
 
 
 class Website(http.server.BaseHTTPRequestHandler):
@@ -96,3 +97,65 @@ class EgressProxyTest(unittest.TestCase):
 
         self.assertTrue(response.startswith(b"HTTP/1.1 400"))
         self.assertEqual(self.asked, [])
+
+    def test_a_client_that_never_sends_its_request_is_dropped(self):
+        with mock.patch("daemon.proxy.HEAD_TIMEOUT_SECONDS", 0.2), socket.socket(socket.AF_UNIX) as stalled:
+            stalled.connect(self.proxy.path)
+            stalled.settimeout(5)
+
+            self.assertEqual(stalled.recv(100), b"")
+
+    def test_connections_beyond_the_limit_are_closed_at_once(self):
+        with mock.patch("daemon.proxy.MAX_CONNECTIONS", 2):
+            proxy = EgressProxy(str(Path(self.directory.name) / "limited.sock"), self.approve)
+            proxy.start()
+            self.addCleanup(proxy.close)
+            stalled = [socket.socket(socket.AF_UNIX) for _ in range(2)]
+            for connection in stalled:
+                self.addCleanup(connection.close)
+                connection.connect(proxy.path)
+            time.sleep(0.2)
+
+            with socket.socket(socket.AF_UNIX) as extra:
+                extra.connect(proxy.path)
+                extra.settimeout(5)
+
+                self.assertEqual(extra.recv(100), b"")
+
+    def test_an_idle_tunnel_is_closed(self):
+        with self.local_website_allowed(), mock.patch("daemon.proxy.IDLE_TIMEOUT_SECONDS", 0.3), socket.socket(socket.AF_UNIX) as tunnel:
+            tunnel.connect(self.proxy.path)
+            tunnel.sendall(f"CONNECT 127.0.0.1:{self.port} HTTP/1.1\r\n\r\n".encode())
+            tunnel.settimeout(5)
+            established = tunnel.recv(100)
+
+            self.assertTrue(established.startswith(b"HTTP/1.1 200"))
+            self.assertEqual(tunnel.recv(100), b"")
+
+
+class RelayTest(unittest.TestCase):
+    def test_a_steady_one_way_transfer_is_not_cut_as_idle(self):
+        client, client_end = socket.socketpair()
+        upstream, upstream_end = socket.socketpair()
+        received = []
+
+        def download():
+            for _ in range(6):
+                upstream_end.sendall(b"chunk")
+                time.sleep(0.1)
+            upstream_end.close()
+
+        def read():
+            while data := client.recv(100):
+                received.append(data)
+
+        threads = [threading.Thread(target=download), threading.Thread(target=read)]
+        for thread in threads:
+            thread.start()
+        with mock.patch("daemon.proxy.IDLE_TIMEOUT_SECONDS", 0.3):
+            relay_both_ways(client_end, upstream)
+        client_end.close()
+        for thread in threads:
+            thread.join(5)
+
+        self.assertEqual(b"".join(received), b"chunk" * 6)

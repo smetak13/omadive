@@ -1,6 +1,7 @@
 import ipaddress
 import os
 import re
+import selectors
 import socket
 import socketserver
 import threading
@@ -9,6 +10,9 @@ from urllib.parse import urlsplit
 SOCKET_NAME = "proxy.sock"
 ALLOWED_PORTS = {80, 443}
 MAX_HEAD_BYTES = 65536
+MAX_CONNECTIONS = 64
+HEAD_TIMEOUT_SECONDS = 15
+IDLE_TIMEOUT_SECONDS = 300
 CONNECT_TIMEOUT_SECONDS = 15
 HOST = re.compile(r"[a-z0-9.-]+|[0-9a-f:.]+")
 
@@ -17,30 +21,37 @@ def is_public(address):
     return ipaddress.ip_address(address).is_global
 
 
-def relay(source, target):
-    try:
-        while chunk := source.recv(65536):
-            target.sendall(chunk)
-    except OSError:
-        pass
-    finally:
-        try:
-            target.shutdown(socket.SHUT_WR)
-        except OSError:
-            pass
-
-
 def relay_both_ways(first, second):
-    other_way = threading.Thread(target=relay, args=(second, first), daemon=True)
-    other_way.start()
-    relay(first, second)
-    other_way.join()
+    peers = {first: second, second: first}
+    with selectors.DefaultSelector() as selector:
+        for connection in peers:
+            connection.settimeout(IDLE_TIMEOUT_SECONDS)
+            selector.register(connection, selectors.EVENT_READ)
+        while selector.get_map():
+            events = selector.select(IDLE_TIMEOUT_SECONDS)
+            if not events:
+                return
+            for key, _ in events:
+                source, target = key.fileobj, peers[key.fileobj]
+                try:
+                    chunk = source.recv(65536)
+                    if chunk:
+                        target.sendall(chunk)
+                        continue
+                    selector.unregister(source)
+                    target.shutdown(socket.SHUT_WR)
+                except OSError:
+                    return
 
 
 def read_head(connection):
+    connection.settimeout(HEAD_TIMEOUT_SECONDS)
     head = b""
     while b"\r\n\r\n" not in head:
-        chunk = connection.recv(4096)
+        try:
+            chunk = connection.recv(4096)
+        except OSError:
+            return None, b""
         if not chunk or len(head) > MAX_HEAD_BYTES:
             return None, b""
         head += chunk
@@ -71,7 +82,9 @@ def destination(request_line):
 class _Handler(socketserver.BaseRequestHandler):
     def handle(self):
         head, rest = read_head(self.request)
-        target = destination(head.split(b"\r\n", 1)[0].decode("latin-1")) if head else None
+        if not head:
+            return
+        target = destination(head.split(b"\r\n", 1)[0].decode("latin-1"))
         if not target:
             self.request.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
             return
@@ -92,6 +105,18 @@ class _Handler(socketserver.BaseRequestHandler):
 
 class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
     def open(self, host, port):
         if port not in ALLOWED_PORTS:
@@ -118,6 +143,7 @@ class EgressProxy:
             os.remove(path)
         self.server = _Server(path, _Handler)
         self.server.approve = approve
+        self.server.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         self.path = path
 
     def start(self):

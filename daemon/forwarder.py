@@ -7,21 +7,28 @@ import threading
 from daemon.proxy import relay_both_ways
 
 PROXY_PORT = 3128
+MAX_CONNECTIONS = 64
 
 
 def forward(listener, proxy_path):
+    slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
     while True:
         client, _ = listener.accept()
-        threading.Thread(target=tunnel, args=(client, proxy_path), daemon=True).start()
+        if not slots.acquire(blocking=False):
+            client.close()
+            continue
+        threading.Thread(target=tunnel, args=(client, proxy_path, slots), daemon=True).start()
 
 
-def tunnel(client, proxy_path):
-    with client, socket.socket(socket.AF_UNIX) as proxy:
-        try:
+def tunnel(client, proxy_path, slots):
+    try:
+        with client, socket.socket(socket.AF_UNIX) as proxy:
             proxy.connect(proxy_path)
-        except OSError:
-            return
-        relay_both_ways(client, proxy)
+            relay_both_ways(client, proxy)
+    except OSError:
+        pass
+    finally:
+        slots.release()
 
 
 def main():
