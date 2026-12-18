@@ -161,6 +161,7 @@ INACCESSIBLE_APPS = STATE_DIR / "no-accessibility.json"
 
 CERTAIN_MISSES = 3
 CERTAIN_MISS_SPAN_SECONDS = 60
+RECHECK_AFTER_SECONDS = 7 * 24 * 3600
 
 
 def read_accessibility_misses():
@@ -438,14 +439,14 @@ class Desktop:
         window = hyprctl_json("activewindow")
         app = window.get("class", "")
         misses = read_accessibility_misses()
-        if app in misses and surely_inaccessible(misses[app]):
+        now = time.time()
+        if app in misses and surely_inaccessible(misses[app]) and now - misses[app]["last"] < RECHECK_AFTER_SECONDS:
             return []
         reply = accessibility("find", str(window.get("pid", 0)), query)
         if reply["accessible"]:
             if misses.pop(app, None) is not None:
                 write_accessibility_misses(misses)
         else:
-            now = time.time()
             record = misses.setdefault(app, {"count": 0, "first": now})
             record.update(count=record["count"] + 1, last=now)
             write_accessibility_misses(misses)

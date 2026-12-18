@@ -264,6 +264,9 @@ class WindowLayoutTest(unittest.TestCase):
         self.assertEqual(layout, (("0xa", "0xb"), "0xb"))
 
 
+WEEK = 7 * 24 * 3600
+
+
 class AccessibilityTest(unittest.TestCase):
     def helper_reply(self, payload):
         return mock.Mock(stdout=json.dumps(payload))
@@ -313,6 +316,24 @@ class AccessibilityTest(unittest.TestCase):
             self.find_in(desktop, False, now)
 
         asked = self.find_in(desktop, False, 61)
+
+        self.assertFalse(asked)
+
+    def test_find_ui_asks_a_skipped_app_again_after_a_week(self):
+        desktop = Desktop(pointer=mock.Mock())
+        for now in (0, 30, 60):
+            self.find_in(desktop, False, now)
+
+        asked = self.find_in(desktop, False, 60 + WEEK)
+
+        self.assertTrue(asked)
+
+    def test_find_ui_skips_for_another_week_after_an_empty_recheck(self):
+        desktop = Desktop(pointer=mock.Mock())
+        for now in (0, 30, 60, 60 + WEEK):
+            self.find_in(desktop, False, now)
+
+        asked = self.find_in(desktop, False, 60 + WEEK + 1)
 
         self.assertFalse(asked)
 
