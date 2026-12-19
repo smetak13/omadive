@@ -24,6 +24,14 @@ def application(pid):
     return None
 
 
+def active_window(app):
+    for index in range(app.get_child_count()):
+        window = app.get_child_at_index(index)
+        if window is not None and window.get_state_set().contains(Atspi.StateType.ACTIVE):
+            return index, window
+    return None, None
+
+
 def normalized(name):
     return name.replace("_", "").replace("...", "").replace("…", "").strip().lower()
 
@@ -83,10 +91,11 @@ def rank(element, query):
 
 def find(pid, query):
     app = application(int(pid))
-    if app is None:
+    index, window = (None, None) if app is None else active_window(app)
+    if window is None:
         return {"elements": [], "accessible": False}
     found = []
-    controls = collect(app, [], [], app.get_name() or "", normalized(query), found)
+    controls = collect(window, [index], [], app.get_name() or "", normalized(query), found)
     found.sort(key=lambda element: rank(element, normalized(query)))
     for element in found:
         element["id"] = f"{pid}:{element['id']}"
@@ -95,8 +104,12 @@ def find(pid, query):
 
 def resolve(element_id):
     pid, _, path = element_id.partition(":")
-    node = application(int(pid))
-    for index in (int(part) for part in path.split(".") if part):
+    app = application(int(pid))
+    window_index, node = (None, None) if app is None else active_window(app)
+    indexes = [int(part) for part in path.split(".") if part]
+    if not indexes or indexes[0] != window_index:
+        return None
+    for index in indexes[1:]:
         if node is None or index >= node.get_child_count():
             return None
         node = node.get_child_at_index(index)
