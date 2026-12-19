@@ -300,17 +300,53 @@ class AccessibilityTest(unittest.TestCase):
         self.assertEqual(found, elements)
         self.assertEqual(run.call_args.args[0][-3:], ["find", "41", "levels"])
 
-    def test_invoke_ui_tells_the_helper_which_name_it_found_there(self):
-        elements = [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}]
-        desktop = Desktop(pointer=mock.Mock())
-        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "gimp"}), \
+    def find_elements(self, desktop, elements, window=None):
+        window = window or {"pid": 41, "class": "gimp", "address": "0xa"}
+        with mock.patch("daemon.desktop.hyprctl_json", return_value=window), \
                 mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"elements": elements, "accessible": True})):
             desktop.find_ui("cancel")
 
-        with mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({})) as run:
-            desktop.invoke_ui("41:1.0.4")
+    def invoke_in(self, desktop, element, reply, window=None):
+        window = window or {"pid": 41, "class": "gimp", "address": "0xa"}
+        with mock.patch("daemon.desktop.hyprctl_json", return_value=window), \
+                mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply(reply)) as run:
+            desktop.invoke_ui(element)
+        return run
+
+    def test_invoke_ui_tells_the_helper_which_name_it_found_there(self):
+        elements = [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}]
+        desktop = Desktop(pointer=mock.Mock())
+        self.find_elements(desktop, elements)
+
+        run = self.invoke_in(desktop, "41:1.0.4", {})
 
         self.assertEqual(run.call_args.args[0][-3:], ["invoke", "41:1.0.4", "Cancel"])
+
+    def test_invoke_ui_refuses_an_id_that_find_ui_did_not_return(self):
+        desktop = Desktop(pointer=mock.Mock())
+        self.find_elements(desktop, [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}])
+
+        with mock.patch("daemon.desktop.hyprctl_json", return_value={"pid": 41, "class": "gimp", "address": "0xa"}), \
+                mock.patch("daemon.desktop.subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, "call find_ui again"):
+                desktop.invoke_ui("41:1.0.5")
+
+        self.assertFalse(run.called)
+
+    def test_invoke_ui_refuses_an_element_found_in_a_window_that_lost_focus(self):
+        desktop = Desktop(pointer=mock.Mock())
+        self.find_elements(desktop, [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}])
+
+        with self.assertRaisesRegex(ValueError, "call find_ui again"):
+            self.invoke_in(desktop, "41:1.0.4", {}, window={"pid": 41, "class": "gimp", "address": "0xb"})
+
+    def test_find_ui_in_another_window_forgets_the_earlier_results(self):
+        desktop = Desktop(pointer=mock.Mock())
+        self.find_elements(desktop, [{"id": "41:1.0.4", "role": "button", "name": "Cancel", "place": "Canvas Size", "enabled": True}])
+        self.find_elements(desktop, [], window={"pid": 52, "class": "brave-browser", "address": "0xb"})
+
+        with self.assertRaisesRegex(ValueError, "call find_ui again"):
+            self.invoke_in(desktop, "41:1.0.4", {})
 
     def find_in(self, desktop, accessible, now):
         reply = self.helper_reply({"elements": [], "accessible": accessible})
@@ -367,10 +403,10 @@ class AccessibilityTest(unittest.TestCase):
 
     def test_invoke_ui_reports_the_helper_error(self):
         desktop = Desktop(pointer=mock.Mock())
+        self.find_elements(desktop, [{"id": "41:0.6.9", "role": "menu item", "name": "Levels...", "place": "Colors", "enabled": True}])
 
-        with mock.patch("daemon.desktop.subprocess.run", return_value=self.helper_reply({"error": "The window changed; call find_ui again."})):
-            with self.assertRaisesRegex(ValueError, "call find_ui again"):
-                desktop.invoke_ui("41:0.6.9")
+        with self.assertRaisesRegex(ValueError, "call find_ui again"):
+            self.invoke_in(desktop, "41:0.6.9", {"error": "The window changed; call find_ui again."})
 
 
 class ToMonitorTest(unittest.TestCase):

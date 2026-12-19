@@ -156,6 +156,7 @@ def focused_app():
 
 
 ACCESSIBILITY_HELPER = Path(__file__).with_name("accessibility.py")
+UI_ELEMENT_GONE = "That element is not from a find_ui in the focused window; call find_ui again."
 INACCESSIBLE_APPS = STATE_DIR / "no-accessibility.json"
 
 
@@ -316,6 +317,7 @@ class Desktop:
         self.max_width = max_width
         self.frame = None
         self.ui_names = {}
+        self.ui_window = ""
         self.idle_waits = 0
 
     def screenshot(self):
@@ -451,11 +453,15 @@ class Desktop:
             record = misses.setdefault(app, {"count": 0, "first": now})
             record.update(count=record["count"] + 1, last=now)
             write_accessibility_misses(misses)
+        if window.get("address") != self.ui_window:
+            self.ui_names, self.ui_window = {}, window.get("address")
         self.ui_names.update((element["id"], element["name"]) for element in reply["elements"])
         return reply["elements"]
 
     def invoke_ui(self, element, value=None):
-        accessibility("invoke", element, self.ui_names.get(element, ""), *([] if value is None else [value]))
+        if element not in self.ui_names or hyprctl_json("activewindow").get("address") != self.ui_window:
+            raise ValueError(UI_ELEMENT_GONE)
+        accessibility("invoke", element, self.ui_names[element], *([] if value is None else [value]))
 
     def window_layout(self):
         addresses = tuple(sorted(client["address"] for client in hyprctl_json("clients")))
