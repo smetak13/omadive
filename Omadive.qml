@@ -341,7 +341,9 @@ Item {
   PanelWindow {
     id: surface
 
-    visible: true
+    visible: root.opened
+    onVisibleChanged: if (!visible && root.opened) Qt.callLater(showAgain)
+    onScreenChanged: Qt.callLater(showAgain)
     screen: {
       var screens = Quickshell.screens
       for (var i = 0; i < screens.length; i++)
@@ -361,6 +363,12 @@ Item {
     }
 
     readonly property var savedPosition: saved.positions[root.screenName] || null
+
+    function showAgain() {
+      if (!root.opened || visible || !screen) return
+      root.screenName = screen.name
+      visible = Qt.binding(function() { return root.opened })
+    }
 
     function homeX() { return clampX(savedPosition ? savedPosition.x : width - root.orbSize - root.margin) }
     function homeY() { return clampY(savedPosition ? savedPosition.y : height - root.orbSize - root.margin * 3) }
