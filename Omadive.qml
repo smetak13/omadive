@@ -184,6 +184,9 @@ Item {
     function mute(): void { if (!root.muted) root.toggleMute() }
     function unmute(): void { if (root.muted) root.toggleMute() }
     function ask(text: string): void { root.ask(text) }
+    function state(): string {
+      return JSON.stringify({ opened: root.opened, mic: root.mic, work: root.work, muted: root.muted, bubbleKind: root.bubbleKind, bubbleText: root.bubbleText, task: root.task })
+    }
   }
 
   Process {

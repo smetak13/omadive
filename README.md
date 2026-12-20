@@ -83,3 +83,9 @@ omarchy plugin validate .
 ```
 
 Changes to `Omadive.qml` need `omarchy restart shell`; daemon changes apply the next time the orb opens.
+
+Smoke tests drive the real orb in the running Omarchy shell: they open it, check that it listens and cleans up when hidden, run an instant workspace command, and give the agent one small task (a file in Documents, which counts against your Claude or Codex subscription). They switch workspaces and use the desktop, so run them only when you are not using the computer, after `omarchy restart shell` if `Omadive.qml` changed:
+
+```bash
+python3 -m unittest discover -s smoke -t .
+```
