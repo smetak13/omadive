@@ -606,10 +606,10 @@ class Daemon:
                 return
             self.send({"type": "clear"})
         self.whisper.start()
-        threading.Thread(target=self._transcribe_forever, daemon=True).start()
         self.ready_to_listen = True
         if not self.muted:
             self.set_muted(False)
+        self._transcribe_forever()
 
     def run(self):
         self.hub.start()

@@ -1,8 +1,22 @@
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from daemon.omadive import clean_transcript, is_noise, is_speech
 from daemon.speech import Whisper
+
+
+def running(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except FileNotFoundError:
+        return False
 
 
 class IsSpeechTest(unittest.TestCase):
@@ -42,6 +56,27 @@ class WhisperStartTest(unittest.TestCase):
 
         arguments = popen.call_args.args[0]
         self.assertEqual(arguments[arguments.index("--prompt") + 1], "otevři, Obsidian.")
+
+
+    def test_the_server_exits_when_the_daemon_is_killed(self):
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "whisper-server"
+            fake.write_text("#!/bin/sh\nexec sleep 60\n")
+            fake.chmod(0o755)
+            starter = "from daemon.speech import Whisper; w = Whisper('m', 'en', ''); w.start(); print(w.process.pid, flush=True); import time; time.sleep(60)"
+            daemon = subprocess.Popen([sys.executable, "-c", starter], stdout=subprocess.PIPE, text=True, env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"})
+            server = int(daemon.stdout.readline())
+
+            daemon.kill()
+            daemon.wait()
+
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and running(server):
+                time.sleep(0.05)
+            alive = running(server)
+            if alive:
+                os.kill(server, signal.SIGKILL)
+            self.assertFalse(alive)
 
 
 if __name__ == "__main__":

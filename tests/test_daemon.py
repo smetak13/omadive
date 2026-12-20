@@ -1,6 +1,8 @@
 import os
+import queue
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -600,6 +602,24 @@ class SoundTest(unittest.TestCase):
         self.daemon.respond({"op": "ask", "question": "Which video?"})
 
         self.assertEqual(self.played, [])
+
+
+class SpeechServerTest(unittest.TestCase):
+    def test_the_speech_server_is_started_from_a_thread_that_outlives_it(self):
+        daemon = busy_daemon("")
+        daemon.muted = True
+        daemon.config = {"language": "en", "whisper_model": "/models/small.bin"}
+        daemon.speech = queue.Queue()
+        started = threading.Event()
+        starters = []
+        daemon.whisper = mock.Mock(start=lambda: (starters.append(threading.current_thread()), started.set()))
+
+        with mock.patch("daemon.omadive.find", return_value=True), mock.patch("daemon.omadive.os.path.exists", return_value=True):
+            threading.Thread(target=daemon._start_listening, daemon=True).start()
+            started.wait(5)
+            time.sleep(0.2)
+
+        self.assertTrue(starters[0].is_alive())
 
 
 class PointerAccessHintTest(unittest.TestCase):

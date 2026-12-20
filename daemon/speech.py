@@ -1,9 +1,18 @@
+import ctypes
 import json
+import signal
 import socket
 import subprocess
 import time
 import urllib.request
 import uuid
+
+LIBC = ctypes.CDLL(None, use_errno=True)
+PR_SET_PDEATHSIG = 1
+
+
+def exit_with_parent():
+    LIBC.prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
 def free_port():
@@ -43,6 +52,7 @@ class Whisper:
             ["whisper-server", "-m", self.model_path, "--host", "127.0.0.1", "--port", str(self.port), "-l", self.language, "--prompt", self.prompt],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            preexec_fn=exit_with_parent,
         )
 
     def _wait_ready(self, timeout=60):
