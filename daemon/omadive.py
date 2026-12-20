@@ -22,7 +22,7 @@ from daemon.hub import HubServer
 from daemon.instant import parse as parse_instant, run as run_instant, whisper_prompt
 from daemon.jobs import Jobs, program_name
 from daemon.listener import Listener
-from daemon.memory import Memory
+from daemon.memory import MEMORY_DIR, Memory, carry_over_memory
 from daemon.proxy import SOCKET_NAME, EgressProxy
 from daemon.safety import reply_intent
 from daemon.sites import site_of
@@ -32,8 +32,9 @@ from daemon.strings import Strings
 from daemon.vad import RATE
 
 REPO = Path(__file__).resolve().parent.parent
-MEMORY_PATH = REPO / "memory" / "workflow.md"
-APPS_PATH = REPO / "memory" / "apps.md"
+LEGACY_MEMORY_DIR = REPO / "memory"
+MEMORY_PATH = MEMORY_DIR / "workflow.md"
+APPS_PATH = MEMORY_DIR / "apps.md"
 WEBSITES_PATH = Path.home() / ".config" / "omadive" / "websites.json"
 DEFAULTS = {
     "backend": "",
@@ -246,6 +247,7 @@ class Daemon:
         self.jobs = Jobs(self.on_job_done, proxy=self.proxy.path)
         self.started_at = time.time()
         self.conversation = []
+        carry_over_memory(LEGACY_MEMORY_DIR, MEMORY_DIR)
         self.memory = Memory(MEMORY_PATH)
         update_catalog(APPS_PATH)
         self.whisper = Whisper(config["whisper_model"], config["language"], whisper_prompt(config["language"], list(launch_ids(APPS_PATH))))

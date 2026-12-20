@@ -1,5 +1,8 @@
 import re
+import shutil
+from pathlib import Path
 
+MEMORY_DIR = Path.home() / ".local" / "share" / "omadive" / "memory"
 MAX_NOTE_CHARS = 200
 MAX_NOTES = 50
 HEADER = "# Omadive memory\n\nWorkflow notes Omadive keeps about how the user works. Edit or delete lines freely.\n\n"
@@ -8,6 +11,15 @@ SENSITIVE = [
     (r"\d[\d\s-]{5,}\d", "long numbers"),
     (r"\b(?:password|passcode|passphrase|pin|token|api key|secret|heslo)\b", "secrets"),
 ]
+
+
+def carry_over_memory(old, new):
+    if new.exists() or not old.is_dir():
+        return
+    shutil.copytree(old, new)
+    notes = new / "workflow.md"
+    if notes.exists():
+        notes.write_text(notes.read_text().replace(str(old / "recipes"), str(new / "recipes")))
 
 
 class Memory:

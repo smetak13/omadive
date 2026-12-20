@@ -534,7 +534,7 @@ def handle_message(desktop, hub, memory, jobs, message):
 def main():
     from daemon.desktop import Desktop, ocr_languages
     from daemon.hub import HubClient
-    from daemon.memory import Memory
+    from daemon.memory import MEMORY_DIR, Memory
     from daemon.pointer import VirtualPointer
     from daemon.proxy import SOCKET_NAME
     from daemon.setup import installed_ocr_codes, read_config
@@ -543,7 +543,7 @@ def main():
     proxy = str(Path(hub_path).parent / SOCKET_NAME) if hub_path else None
     desktop = Desktop(VirtualPointer(), ocr_language=ocr_languages(read_config().get("language", "en"), installed_ocr_codes()), proxy=proxy)
     hub = HubClient(hub_path)
-    memory = Memory(Path(__file__).resolve().parent.parent / "memory" / "workflow.md")
+    memory = Memory(MEMORY_DIR / "workflow.md")
     jobs = HubJobs(hub)
     for line in sys.stdin:
         if not line.strip():

@@ -5,9 +5,33 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from daemon.files import OMADIVE_DIR
+from daemon.memory import Memory
 from daemon.strings import Strings
 
-from daemon.omadive import ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice, load_websites
+from daemon.omadive import APPS_PATH, MEMORY_PATH, ATTENTION_SOUND, CONTEXT_BUDGET, Daemon, action_status, load_config, remove_older_transcripts, higher_effort, is_close_command, is_stop_command, job_notice, load_websites
+
+
+class MemoryFolderTest(unittest.TestCase):
+    def test_memory_and_app_catalog_are_written_outside_the_plugin_folder(self):
+        for path in (MEMORY_PATH, APPS_PATH):
+            self.assertFalse(path.resolve().is_relative_to(OMADIVE_DIR), path)
+
+    def test_notes_left_in_the_plugin_folder_are_carried_over_at_start(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as runtime, mock.patch.dict(os.environ, XDG_RUNTIME_DIR=runtime):
+            old, new = Path(root) / "plugin" / "memory", Path(root) / "data" / "memory"
+            Memory(old / "workflow.md").remember("Email app: Omamail")
+            with (
+                mock.patch("daemon.omadive.LEGACY_MEMORY_DIR", old),
+                mock.patch("daemon.omadive.MEMORY_DIR", new),
+                mock.patch("daemon.omadive.MEMORY_PATH", new / "workflow.md"),
+                mock.patch("daemon.omadive.APPS_PATH", new / "apps.md"),
+            ):
+                daemon = Daemon({"backend": "claude", "language": "en", "model": "", "effort": "low", "whisper_model": ""})
+                self.addCleanup(daemon.runtime.cleanup)
+                self.addCleanup(daemon.hub.server.server_close)
+
+            self.assertEqual(daemon.memory.notes(), ["Email app: Omamail"])
 
 
 class RuntimeDirectoryTest(unittest.TestCase):
@@ -25,6 +49,7 @@ class RuntimeDirectoryTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as state,
             mock.patch.dict(os.environ, XDG_RUNTIME_DIR=""),
             mock.patch("daemon.omadive.STATE_DIR", Path(state)),
+            mock.patch("daemon.omadive.MEMORY_DIR", Path(state) / "memory"),
             mock.patch("daemon.omadive.APPS_PATH", Path(state) / "apps.md"),
         ):
             config = {"backend": "claude", "language": "en", "model": "", "effort": "low", "whisper_model": ""}

@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daemon.memory import Memory
+from daemon.files import OMADIVE_DIR
+from daemon.memory import MEMORY_DIR, Memory, carry_over_memory
 
 
 class MemoryTest(unittest.TestCase):
@@ -72,6 +73,56 @@ class MemoryTest(unittest.TestCase):
         self.memory.remember("Email app: Omamail")
 
         self.assertIn("- Email app: Omamail", self.memory.as_prompt())
+
+
+class MemoryLocationTest(unittest.TestCase):
+    def test_memory_is_kept_outside_the_plugin_folder(self):
+        self.assertFalse(MEMORY_DIR.resolve().is_relative_to(OMADIVE_DIR))
+
+
+class CarryOverMemoryTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.old = Path(self.directory.name) / "plugin" / "memory"
+        self.new = Path(self.directory.name) / "data" / "memory"
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def test_notes_from_the_plugin_folder_are_carried_over(self):
+        Memory(self.old / "workflow.md").remember("Email app: Omamail")
+
+        carry_over_memory(self.old, self.new)
+
+        self.assertEqual(Memory(self.new / "workflow.md").notes(), ["Email app: Omamail"])
+
+    def test_carried_over_notes_keep_their_scripts(self):
+        Memory(self.old / "workflow.md").remember("Blur a photo", "magick in.png -blur 0x8 out.png")
+
+        carry_over_memory(self.old, self.new)
+        memory = Memory(self.new / "workflow.md")
+        memory.remove_unused_scripts()
+
+        scripts = list(memory.scripts.iterdir())
+        self.assertEqual(len(scripts), 1)
+        self.assertIn(str(scripts[0]), memory.notes()[0])
+        self.assertEqual(scripts[0].read_text(), "magick in.png -blur 0x8 out.png")
+
+    def test_memory_already_in_the_data_folder_is_kept(self):
+        Memory(self.old / "workflow.md").remember("Email app: Omamail")
+        Memory(self.new / "workflow.md").remember("Email app: Gmail")
+
+        carry_over_memory(self.old, self.new)
+
+        self.assertEqual(Memory(self.new / "workflow.md").notes(), ["Email app: Gmail"])
+
+    def test_the_plugin_folder_is_left_untouched(self):
+        Memory(self.old / "workflow.md").remember("Email app: Omamail")
+        before = (self.old / "workflow.md").read_text()
+
+        carry_over_memory(self.old, self.new)
+
+        self.assertEqual((self.old / "workflow.md").read_text(), before)
 
 
 if __name__ == "__main__":
