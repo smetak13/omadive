@@ -195,7 +195,8 @@ Item {
     stdinEnabled: true
     stdout: SplitParser { onRead: function(data) { root.handleEvent(data) } }
     stderr: SplitParser { onRead: function(data) { console.warn("omadive:", data) } }
-    onExited: function(exitCode) {
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) return
       if (root.opened) root.showBubble("error", "Omadive stopped unexpectedly (" + exitCode + ")")
       root.mic = "off"
       root.work = "idle"
